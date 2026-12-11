@@ -328,6 +328,33 @@ export const gameSeo: GameSeo[] = [
     ],
     keywords: ["mini golf game", "free mini golf online", "3D mini golf browser", "crazy golf game", "putt putt game online", "golf game for kids", "browser game no download"],
   },
+  {
+    id: "last-bastion",
+    seoTitle: "Last Bastion — Free Fantasy Tower Defense Game in Your Browser",
+    metaDescription:
+      "Play a free fantasy tower defense online: 20 levels, 10 towers with 20 mastery upgrades, a hero, spells and five boss fights. No download, works on iPad.",
+    tagline: "Hold the gate. Twenty roads lead to it.",
+    about: [
+      "Last Bastion is a free browser tower defense game with hand-painted fantasy art. Monsters march down the road from their cave to your castle gate, and you build towers on the stone sites beside it: archers, bombards, mage spires, frost obelisks, poison groves, ballistae, storm totems, dragon braziers, barracks whose soldiers block the road, and sun shrines that empower everything around them.",
+      "Every tower climbs three ranks and then specialises into one of two masteries with its own look and power, from Sharpshooters and the Great Mortar to the chain-lightning Tempest and the armor-melting Corrosive Brew. Your Commander fights on the road and goes wherever you send him, and three spells — Meteor, Militia and the War Horn — turn a wave that is about to break through.",
+      "The campaign crosses five regions: Greenwood, the Gloomfen swamp, the frozen Frostpeak, the volcanic Ashlands and the cursed Dreadmarch. Twenty-eight kinds of monster bring their own problems: armored knights that shrug off arrows, magic-proof imps, wraiths no soldier can block, shamans that heal, warlocks that shield, thieves that run off with your gold, and five bosses that silence or burn your towers. Earn stars to buy permanent upgrades, then replay any map in Heroic or Endless mode and post your best score.",
+    ],
+    features: [
+      "20 hand-built levels across five fantasy regions, with five boss fights",
+      "10 tower types, 3 ranks each, and 20 mastery specialisations with unique art",
+      "A movable Commander hero, blocking soldiers with a rally flag, and 3 spells",
+      "28 monsters: flyers, armored, magic-resistant, healers, summoners, shield casters",
+      "Star upgrades, Heroic mode, and Endless mode with an online leaderboard",
+      "Mouse, keyboard and touch controls: plays on PC, iPad and phones",
+    ],
+    howToPlay: [
+      "Tap a stone build site beside the road and choose a tower. Tap a tower to upgrade it, set its target or sell it.",
+      "Start the wave when you are ready. Call the next wave early for bonus gold.",
+      "Match towers to monsters: magic and poison beat armor, arrows beat magic resistance, and only some towers can hit flyers.",
+      "Move your Commander and cast spells where the line is breaking. Finish with most of your lives for three stars.",
+    ],
+    keywords: ["tower defense game", "free tower defense online", "fantasy tower defense", "browser tower defense no download", "tower defense for ipad", "td game with heroes", "strategy game browser"],
+  },
 ];
 
 export const gameSeoById = (id: string) => gameSeo.find((g) => g.id === id);

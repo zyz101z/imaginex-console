@@ -168,4 +168,17 @@ export const games: Game[] = [
     cartridgeLabelColor: "#ffe082",
     status: "available",
   },
+  {
+    id: "last-bastion",
+    title: "Last Bastion",
+    description:
+      "A hand-painted fantasy tower defense. Hold the gate across 20 levels of forest, swamp, frozen peaks, volcanic ash and the cursed Dreadmarch with 10 towers, 20 mastery upgrades, a Commander hero, spells and five boss fights — then test your build in Heroic and Endless.",
+    genre: "Tower Defense / Strategy",
+    cover: "/games/last-bastion/cover.jpg",
+    url: "/games/last-bastion/index.html",
+    color: "#f0a93b",
+    cartridgeColor: "#2a1608",
+    cartridgeLabelColor: "#ffd98a",
+    status: "available",
+  },
 ];
