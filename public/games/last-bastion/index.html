@@ -58,6 +58,22 @@
   @keyframes pulse { 0%, 100% { box-shadow: 0 4px 0 #2a1808, 0 0 0 0 rgba(255,220,120,.8); } 50% { box-shadow: 0 4px 0 #2a1808, 0 0 0 16px rgba(255,220,120,0); } }
   .trail { position: absolute; left: 0; top: 0; pointer-events: none; }
 
+  /* map sidebar, heroes, medals, boons, daily board */
+  #side { position: absolute; left: 12px; top: 74px; width: 256px; display: flex; flex-direction: column; gap: 10px; }
+  .sidecard { padding: 12px; } .sidecard h3 { margin: 2px 0 6px; font-size: 20px; color: var(--gold); } .sh { font-size: 11px; letter-spacing: 2px; opacity: .75; } .ds { font-size: 12px; opacity: .85; margin: 4px 0; line-height: 1.35; } .ds b { color: #ffe17a; }
+  .sidecard .btn { width: 100%; font-size: 16px; padding: 8px; margin-top: 6px; } #side > .btn { font-size: 17px; padding: 9px; }
+  .rules div { font-size: 12px; margin: 5px 0; line-height: 1.3; } .rules b { display: block; color: #ffb39a; font-size: 13px; }
+  .herocard { display: flex; gap: 8px; align-items: center; } .herocard img { width: 78px; height: 92px; object-fit: contain; flex: none; } .herocard .btn { font-size: 14px; padding: 6px; }
+  .herogrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 12px 0; } .heropick { padding: 12px; } .heropick img { height: 120px; } .heropick h3 { margin: 4px 0 0; color: var(--gold); font-size: 21px; } .heropick p { font-size: 13.5px; min-height: 76px; margin: 6px 0; }
+  .heropick.sel { outline-color: #fff; } .heropick.locked img { filter: brightness(0) opacity(.5); } .heropick .lock { font-size: 13px; color: #ffb39a; padding: 6px; border: 1px dashed var(--gold2); border-radius: 8px; }
+  .achgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; max-height: 500px; overflow: auto; text-align: left; touch-action: pan-y; padding-right: 4px; }
+  .ach { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 10px; background: rgba(10,6,3,.5); border: 1px solid rgba(185,131,42,.35); opacity: .62; } .ach.got { opacity: 1; border-color: var(--gold); background: rgba(255,210,100,.1); }
+  .ach .ai { font-size: 28px; width: 36px; text-align: center; } .ach b { display: block; color: var(--gold); font-size: 15px; } .ach span { font-size: 12.5px; } .ach i { display: block; font-style: normal; font-size: 12px; color: #8dff8a; } .ach em { margin-left: auto; font-style: normal; font-size: 13px; white-space: nowrap; color: #ffe17a; }
+  .boongrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0 6px; }
+  .boon { padding: 18px 14px; cursor: pointer; color: var(--parch); font-family: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform .1s; } .boon:hover { transform: translateY(-4px); outline-color: #fff; }
+  .boon .bi { font-size: 54px; } .boon b { font-family: Georgia, serif; font-size: 21px; color: var(--gold); } .boon span { font-size: 14.5px; line-height: 1.35; }
+  #boons { position: absolute; left: 14px; top: 58px; display: flex; gap: 3px; font-size: 19px; pointer-events: auto; flex-wrap: wrap; max-width: 420px; } #boons span { background: rgba(20,12,5,.75); border: 1px solid var(--gold2); border-radius: 8px; padding: 0 4px; line-height: 28px; } #boons .rule { border-color: #c0503a; }
+  .dboard { margin: 8px auto; width: 340px; font-size: 14px; text-align: left; padding: 8px 12px; border-radius: 10px; background: rgba(10,6,3,.5); } .dboard b { display: block; text-align: center; color: var(--gold); margin-bottom: 4px; } .dboard div { display: grid; grid-template-columns: 28px 1fr auto; gap: 6px; padding: 1px 0; } .dboard .me { color: #8dff8a; font-weight: 900; }
   /* cards / modals */
   #modal { position: absolute; inset: 0; display: none; background: rgba(8,5,2,.72); z-index: 30; } #modal.on { display: grid; place-items: center; }
   .card { width: 560px; padding: 26px 30px; text-align: center; position: relative; }
@@ -66,7 +82,7 @@
   .bigstars { font-size: 64px; letter-spacing: 6px; margin: 6px 0; } .bigstars span { display: inline-block; color: #4a3520; transition: color .2s, transform .3s; } .bigstars span.on { color: #ffd84a; transform: scale(1.18); text-shadow: 0 0 22px rgba(255,200,60,.9); }
   .stats { display: flex; justify-content: center; gap: 26px; font-size: 15px; opacity: .9; } .stats b { display: block; font-size: 22px; color: #fff; }
   .unlock { margin-top: 12px; padding: 10px; border-radius: 10px; background: rgba(255,210,100,.12); border: 1px solid var(--gold2); display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; } .unlock img { height: 66px; } .unlock b { color: var(--gold); font-size: 17px; }
-  .x { position: absolute; right: 10px; top: 8px; }
+  .x { position: absolute; right: 10px; top: 8px; z-index: 5; }
 
   /* list screens */
   .sheet { position: absolute; inset: 0; background: linear-gradient(rgba(14,9,4,.93), rgba(14,9,4,.97)); padding: 70px 34px 20px; overflow: auto; touch-action: pan-y; }
@@ -141,16 +157,18 @@
   <div id="s-map" class="screen">
     <svg class="trail" width="1280" height="720" id="trail"></svg>
     <div id="nodes"></div>
+    <div id="side"></div>
     <div class="maphead"><button class="btn dark small" id="b-map-back">◀ Title</button><h2>The Realm</h2><span class="starcount" id="starcount"></span><button class="btn small" id="b-up">⭐ Upgrades</button><button class="btn dark small" id="b-best2">Bestiary</button></div>
   </div>
 
-  <div id="s-up" class="screen"><div class="sheet"><div class="maphead"><button class="btn dark small" data-back>◀ Back</button><h2>Royal Upgrades</h2><span class="starcount" id="upstars"></span><button class="btn dark small" id="b-refund">Refund all</button></div><div class="grid" id="upgrid"></div><p style="text-align:center;opacity:.75;font-size:14px">Earn up to 3 ⭐ per level by keeping your lives, plus 1 more for beating it on Heroic. There are exactly enough stars in the realm to max everything. Upgrades can be refunded at any time.</p></div></div>
+  <div id="s-up" class="screen"><div class="sheet"><div class="maphead"><button class="btn dark small" data-back>◀ Back</button><h2>Royal Upgrades</h2><span class="starcount" id="upstars"></span><button class="btn dark small" id="b-refund">Refund all</button></div><div class="grid" id="upgrid"></div><p style="text-align:center;opacity:.75;font-size:14px">Earn up to 3 ⭐ per level by keeping your lives, plus 1 more for beating its Hard Mode. There are exactly enough stars in the realm to max everything. Upgrades can be refunded at any time.</p></div></div>
 
   <div id="s-best" class="screen"><div class="sheet"><div class="maphead"><button class="btn dark small" data-back>◀ Back</button><h2 style="margin-left:330px">Bestiary</h2></div><div class="tabs"><button class="btn small" id="tab-t">Towers</button><button class="btn dark small" id="tab-e">Monsters</button></div><div class="grid" id="bestgrid" style="grid-template-columns:repeat(3,1fr)"></div></div></div>
 
   <div id="hud" class="screen">
     <div id="top"><div class="chip" id="c-lives"><i>❤️</i><span></span></div><div class="chip gold" id="c-gold"><i><i class="coin"></i></i><span></span></div><div class="chip" id="c-wave"><i>⚔️</i><span></span></div></div>
     <div id="lvlname"></div>
+    <div id="boons"></div>
     <div id="bossbar"><b></b><div><i></i></div></div>
     <div class="corner"><button class="ico" id="b-speed" title="Speed (F)">1×</button><button class="ico" id="b-pause" title="Pause (P)">⏸</button><button class="ico" data-set="sfx">🔊</button><button class="ico" data-set="music">🎵</button><button class="ico" id="b-quit" title="Menu">☰</button></div>
     <div id="wavebox"><button class="btn" id="wavebtn"></button><div id="incoming"></div></div>
@@ -165,6 +183,6 @@
   <div id="toasts"></div>
   <div id="modal"></div>
 </div>
-<script type="module" src="src/main.js?v=6"></script>
+<script type="module" src="src/main.js?v=9"></script>
 </body>
 </html>

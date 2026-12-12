@@ -1,11 +1,15 @@
 // Last Bastion simulation core. Pure logic (no DOM) so it runs headless in tests. Fixed step: world.step(1/60).
 import { TOWERS, SPELLS, SELL_REFUND, SPEC_UNLOCK_LEVEL } from '../data/towers.js';
 import { ENEMIES } from '../data/enemies.js';
-import { levelGeo, genWave, waveDuration, waveHpMul } from '../data/levels.js';
+import { levelGeo, genWave, waveDuration, waveHpMul, lateFactor, HP_SCALE } from '../data/levels.js';
 import { posAt, nearestOnPaths, mulberry32 } from './path.js';
+import { HEROES, BOONS, BOON_ORDER, DAILY_WAVES } from '../data/extras.js';
 
-export const DEFAULT_MODS = { phys: 0, magic: 0, range: 0, soldier: 0, hero: 0, gold: 0, lives: 0, spell: 0, cd: 0, bounty: 0, refund: 0, early: 0, dot: 0 };
+export const DEFAULT_MODS = { phys: 0, magic: 0, range: 0, soldier: 0, hero: 0, gold: 0, lives: 0, spell: 0, cd: 0, bounty: 0, refund: 0, early: 0, dot: 0, haste: 0, crit: 0, execute: 0, interest: 0 };
+export const DEFAULT_RULES = { speed: 1, hp: 1, count: 1, armor: 0, gold: 1, bounty: 1, noSpells: false, lives: null, phys: 0, magic: 0, drafts: 0 };
 export const BASE_LIVES = 20;
+export const HARD_HP = 1.15;   // Hard mode (internal id 'heroic'): monster health multiplier. The game is swingy, so +15% is a big step.
+export const HARD_LIVES = 10;
 const tmp = { x: 0, y: 0, dx: 0, dy: 0 };
 let UID = 1;
 
@@ -14,17 +18,22 @@ export class World {
     this.level = level;
     this.mode = opts.mode || 'normal'; // normal | heroic | endless
     this.endless = this.mode === 'endless';
+    this.daily = this.mode === 'daily';        // daily challenge: the endless wave generator, capped, with the day's rules
+    this.gen = this.daily ? 'daily' : this.endless;      // true = waves come from the open-ended generator, not the level's own list
+    this.rules = { ...DEFAULT_RULES, ...(opts.rules || {}) };
     this.mods = { ...DEFAULT_MODS, ...(opts.mods || {}) };
     this.unlock = opts.unlock ?? 99;          // highest campaign index reached (gates towers/spells/masteries)
-    this.diff = this.mode === 'heroic' ? 1.4 : 1;
+    this.diff = this.mode === 'heroic' ? opts.hardHp ?? HARD_HP : 1;
     const geo = levelGeo(level);
     this.paths = geo.paths;
     this.plots = geo.plots.map((p, i) => ({ i, x: p.x, y: p.y, cov: p.cov, tower: null }));
     this.rng = mulberry32((opts.seed ?? 1) * 9973 + level.id);
-    this.gold = Math.round((this.endless ? Math.max(450, level.gold) : level.gold) * (1 + this.mods.gold));
-    this.lives = this.mode === 'heroic' ? 5 : BASE_LIVES + this.mods.lives;
+    this.mods.phys += this.rules.phys; this.mods.magic += this.rules.magic; this.mods.bounty += this.rules.bounty - 1;
+    this.gold = Math.round((this.gen ? Math.max(450, level.gold) : level.gold) * (1 + this.mods.gold) * this.rules.gold);
+    this.lives = this.mode === 'heroic' ? opts.hardLives ?? HARD_LIVES : this.rules.lives ?? BASE_LIVES + this.mods.lives;
     this.maxLives = this.lives;
-    this.totalWaves = this.endless ? Infinity : level.waves;
+    this.totalWaves = this.endless ? Infinity : this.daily ? DAILY_WAVES : level.waves;
+    this.boons = []; this.draft = null; this.draftEvery = this.rules.drafts || opts.drafts || 0; // boon drafts (Endless / Daily)
     this.wave = -1; this.time = 0; this.state = 'prep';
     this.nextWaveT = Infinity; this.spawnEndT = 0;
     this.enemies = []; this.soldiers = []; this.projs = []; this.clouds = []; this.meteors = []; this.pending = [];
@@ -36,7 +45,7 @@ export class World {
     this.seen = new Set();
     this.src = null; // tower currently dealing damage (for per-tower kill / damage stats)
     // The Commander: one hero on the road, moved by the player, respawns after a delay. Off by default (tests / bot).
-    this.hero = null; this.heroDeadT = 0; this.heroLvl = Math.max(1, Math.min(10, opts.heroLevel || 1)); this.heroStats = { kills: 0 };
+    this.hero = null; this.heroDeadT = 0; this.heroLvl = Math.max(1, Math.min(10, opts.heroLevel || 1)); this.heroStats = { kills: 0 }; this.heroType = HEROES[opts.heroType] ? opts.heroType : 'knight'; this.heroShooter = { id: 'hero', def: { dtype: HEROES[this.heroType].dtype || 'phys' }, kills: 0, dmgDone: 0 };
     if (opts.hero) { const p0 = this.paths[0]; posAt(p0, p0.total * 0.72, tmp); this.heroHome = { x: tmp.x, y: tmp.y }; this.spawnHero(); }
   }
   ev(e) { if (this.events.length < 4000) this.events.push(e); }
@@ -121,9 +130,10 @@ export class World {
     t.soldiers.push(sol); this.soldiers.push(sol); return sol;
   }
   spawnHero() {
-    const L = this.heroLvl, k = 1 + this.level.id * 0.11, hp = (240 + 55 * L) * k * (1 + this.mods.hero);
-    const h = { uid: UID++, hero: true, owner: null, x: this.heroHome.x, y: this.heroHome.y - (this.time > 0 ? 40 : 0), home: this.heroHome, hp, maxhp: hp, dmg: (13 + 3.5 * L) * k, armor: 0.3, selfHeal: 0, speed: 125,
-      sprite: 'u_hero', life: Infinity, target: null, atk: 0, dead: false, face: 1, hitT: 0, slot: 0 };
+    // Tuned so the Commander is worth roughly one good tower plus a blocker: towers must stay the main defence.
+    const ht = HEROES[this.heroType], L = this.heroLvl, k = 1 + this.level.id * 0.06, hp = (ht.hp[0] + ht.hp[1] * L) * k * (1 + this.mods.hero);
+    const h = { uid: UID++, hero: true, ht, owner: null, x: this.heroHome.x, y: this.heroHome.y - (this.time > 0 ? 40 : 0), home: this.heroHome, hp, maxhp: hp, dmg: (ht.dmg[0] + ht.dmg[1] * L) * k, armor: ht.armor, selfHeal: 0, speed: 125,
+      sprite: ht.sprite, life: Infinity, target: null, atk: 0, dead: false, face: 1, hitT: 0, slot: 0 };
     this.hero = h; this.soldiers.push(h); if (this.time > 0) this.ev({ k: 'herospawn', x: h.x, y: h.y }); return h;
   }
   heroSpot(x, y) { const n = nearestOnPaths(this.paths, x, y); return n.dist <= 80 ? n : null; }
@@ -134,7 +144,8 @@ export class World {
     this.ev({ k: 'rally', x: n.x, y: n.y }); return true;
   }
   removeSoldier(s) {
-    s.dead = true; if (s.target && s.target.blocker === s) s.target.blocker = null;
+    s.dead = true; s.target = null;
+    for (const e of this.enemies) if (e.blocker === s) e.blocker = null; // never leave a monster 'held' by a soldier that is gone
     const i = this.soldiers.indexOf(s); if (i >= 0) this.soldiers.splice(i, 1);
   }
   stepSoldiers(dt) {
@@ -153,6 +164,7 @@ export class World {
         if (s.hero) { this.heroDeadT = 14; this.ev({ k: 'herodie', x: s.x, y: s.y }); }
         this.ev({ k: 'sdie', x: s.x, y: s.y }); this.removeSoldier(s); continue;
       }
+      if (s.hero && s.ht.range) { this.stepRangedHero(s, dt); continue; }
       let tg = s.target;
       if (tg && (tg.dead || Math.hypot(tg.x - s.home.x, tg.y - s.home.y) > 95)) { if (tg.blocker === s) tg.blocker = null; tg = s.target = null; }
       if (s.moveT > 0) s.moveT -= dt;
@@ -173,8 +185,8 @@ export class World {
         if (d <= 24) {
           if (!tg.blocker || tg.blocker.dead) tg.blocker = s;
           s.atk -= dt;
-          if (s.atk <= 0) { s.atk = s.hero ? 0.8 : 1; s.swingT = 0.32; this.src = s.owner; const k0 = this.stats.kills;
-            if (s.hero) { for (const o of this.enemies) if (!o.dead && o !== tg && !o.def.flying && Math.hypot(o.x - tg.x, o.y - tg.y) < 42) this.damage(o, s.dmg * 0.5 * (1 + this.mods.phys), 'phys'); this.ev({ k: 'cleave', x: tg.x, y: tg.y, face: s.face }); }
+          if (s.atk <= 0) { s.atk = 1; s.swingT = 0.32; this.src = s.owner; const k0 = this.stats.kills;
+            if (s.hero) { for (const o of this.enemies) if (!o.dead && o !== tg && !o.def.flying && Math.hypot(o.x - tg.x, o.y - tg.y) < 38) this.damage(o, s.dmg * 0.4 * (1 + this.mods.phys), 'phys'); this.ev({ k: 'cleave', x: tg.x, y: tg.y, face: s.face }); }
             this.damage(tg, s.dmg * (1 + this.mods.phys), 'phys'); this.src = null; if (s.hero) this.heroStats.kills += this.stats.kills - k0; this.ev({ k: 'clang', x: (s.x + tg.x) / 2, y: (s.y + tg.y) / 2 }); }
           if (s.selfHeal) s.hp = Math.min(s.maxhp, s.hp + s.selfHeal * dt);
         }
@@ -186,8 +198,26 @@ export class World {
     }
   }
 
+  // Ranger / Battle Mage: stand at the chosen spot and shoot the monster closest to the gate (flyers included). They never block.
+  stepRangedHero(s, dt) {
+    const ht = s.ht, dx = s.home.x - s.x, dy = s.home.y - s.y, d = Math.hypot(dx, dy);
+    if (d > 2) { const v = Math.min(d, s.speed * dt); s.x += (dx / d) * v; s.y += (dy / d) * v; s.face = dx >= 0 ? 1 : -1; if (d > 30) return; }
+    s.atk -= dt; if (s.atk > 0) return;
+    let best = null, bs = Infinity; const r2 = (ht.range * (1 + this.mods.range)) ** 2;
+    for (const e of this.enemies) { if (e.dead) continue; const d2 = (e.x - s.x) ** 2 + (e.y - s.y) ** 2; if (d2 > r2) continue; const sc = this.remaining(e); if (sc < bs) { bs = sc; best = e; } }
+    if (!best) { s.atk = 0.1; return; }
+    s.atk = ht.rate; s.swingT = 0.32; s.face = best.x >= s.x ? 1 : -1;
+    const dmg = s.dmg * (1 + (ht.dtype === 'magic' ? this.mods.magic : this.mods.phys));
+    this.projs.push({ k: 'bolt', fx: ht.fx, x: s.x + s.face * 12, y: s.y - 34, tg: best, tx: best.x, ty: best.y, sp: ht.fx === 'mage' ? 380 : 540, t: this.heroShooter, s: ht, dmg, splash: ht.splash || 0 });
+    this.ev({ k: 'heroshot', fx: ht.fx, x: s.x + s.face * 14, y: s.y - 36 });
+  }
+
+  // ------------------------------------------------------------------ boons (pick 1 of 3; Endless + Daily)
+  rollDraft() { const pool = BOON_ORDER.slice(), out = []; while (out.length < 3 && pool.length) out.push(pool.splice((this.rng() * pool.length) | 0, 1)[0]); return out; }
+  takeBoon(i) { if (!this.draft || !BOONS[this.draft[i]]) return false; const id = this.draft[i]; BOONS[id].apply(this); this.boons.push(id); this.draft = null; this.ev({ k: 'boon', id }); return true; }
+
   // ------------------------------------------------------------------ waves
-  peekWave(w = this.wave + 1) { return w < this.totalWaves ? genWave(this.level, w, this.endless) : null; }
+  peekWave(w = this.wave + 1) { return w < this.totalWaves ? genWave(this.level, w, this.gen) : null; }
   canCallWave() { return (this.state === 'prep' || this.state === 'run') && this.wave + 1 < this.totalWaves && this.time >= this.spawnEndT; }
   callWave() {
     if (!this.canCallWave()) return false;
@@ -199,7 +229,10 @@ export class World {
   }
   launch() {
     this.wave++; this.state = 'run';
-    const groups = genWave(this.level, this.wave, this.endless);
+    const groups = genWave(this.level, this.wave, this.gen);
+    if (this.rules.count !== 1) for (const g of groups) if (!ENEMIES[g.type].boss) g.n = Math.max(1, Math.round(g.n * this.rules.count));
+    if (this.mods.interest > 0 && this.wave > 0) { const gain = Math.min(80, Math.floor(this.gold * this.mods.interest)); if (gain > 0) { this.gold += gain; this.stats.earned += gain; this.ev({ k: 'bonus', n: gain, label: 'Interest' }); } }
+    if (this.draftEvery && this.wave > 0 && this.wave % this.draftEvery === 0 && !this.draft) this.draft = this.rollDraft();
     for (const g of groups) for (let i = 0; i < g.n; i++) this.pending.push({ t: this.time + 1 + g.delay + i * g.gap, type: g.type, path: g.path % this.paths.length });
     this.pending.sort((a, b) => b.t - a.t);
     const dur = waveDuration(groups) + 1;
@@ -209,14 +242,20 @@ export class World {
   }
   spawn(type, pi, dist = 0, hpScale = 1) {
     const def = ENEMIES[type];
-    const hp = def.hp * waveHpMul(this.level, Math.max(0, this.wave), this.endless) * this.diff * hpScale * (def.boss && !this.endless ? this.level.bossMul || 1 : 1);
-    const e = { uid: UID++, type, def, path: pi, dist, off: (this.rng() - 0.5) * (def.boss ? 4 : 26), x: 0, y: 0, dx: 1, dy: 0, hp, maxhp: hp, armor: def.armor, mres: def.mres,
+    const w = Math.max(0, this.wave);
+    // bosses take only the square root of the late-level ramp (their own bossMul sets how long the fight lasts)
+    const bossK = def.boss && !this.gen ? (this.level.bossMul || 1) / Math.sqrt(lateFactor(this.level, w)) : 1;
+    const hp = def.hp * waveHpMul(this.level, w, this.gen) * this.diff * hpScale * bossK * this.rules.hp;
+    const e = { uid: UID++, type, def, path: pi, dist, off: (this.rng() - 0.5) * (def.boss ? 4 : 26), x: 0, y: 0, dx: 1, dy: 0, hp, maxhp: hp, armor: Math.min(0.9, def.armor + this.rules.armor), mres: def.mres,
       slow: 0, slowT: 0, stunT: 0, burn: 0, burnT: 0, poison: 0, poisonT: 0, shred: 0, shredT: 0, vuln: 0, vulnT: 0, hasteT: 0, plague: null, wildfire: null,
       blocker: null, atk: 0, hitT: 0, dead: false, t1: def.heal ? def.heal.every : def.summon ? def.summon.every : 0, t2: def.warcry ? def.warcry.every * 0.6 : def.disable ? def.disable.every * 0.7 : 0, enraged: false, age: this.rng() * 10 };
     this.place(e); this.enemies.push(e); this.seen.add(type);
     if (def.boss) this.ev({ k: 'boss', name: def.name });
     return e;
   }
+  // Monster melee scales with the same toughness factor as monster health (relative to an untuned wave-1 monster).
+  // The late-level ramp only counts by its square root here, or soldiers would evaporate on the final waves.
+  meleeMul() { const w = Math.max(0, this.wave); const late = this.gen ? 1 : lateFactor(this.level, w); return Math.max(0.6, (waveHpMul(this.level, w, this.gen) / late) * Math.sqrt(late) * this.diff / HP_SCALE); }
   place(e) {
     posAt(this.paths[e.path], e.dist, tmp);
     e.dx = tmp.dx; e.dy = tmp.dy; e.x = tmp.x - tmp.dy * e.off; e.y = tmp.y + tmp.dx * e.off;
@@ -230,9 +269,11 @@ export class World {
     else if (dtype === 'magic') m = 1 - e.mres;
     if (e.vulnT > 0) m *= 1 + e.vuln;
     let d = amt * m;
+    if (this.src && this.mods.crit > 0 && this.rng() < this.mods.crit) { d *= 2; this.ev({ k: 'hit', fx: 'crit', x: e.x, y: e.y - 14, crit: true }); }
     if (this.src) this.src.dmgDone += Math.min(d, Math.max(0, e.hp + (e.shield || 0)));
     if (e.shield > 0) { const ab = Math.min(e.shield, d); e.shield -= ab; d -= ab; if (e.shield <= 0) this.ev({ k: 'wardbreak', x: e.x, y: e.y }); }
     e.hp -= d; e.hitT = 0.1;
+    if (this.mods.execute > 0 && !e.def.boss && e.hp > 0 && e.hp < e.maxhp * this.mods.execute) e.hp = 0;
     if (e.hp <= 0) this.kill(e);
     return d;
   }
@@ -241,7 +282,9 @@ export class World {
   kill(e) {
     if (e.dead) return; e.dead = true;
     if (this.src) this.src.kills++;
-    if (e.blocker) e.blocker.target = null;
+    if (e.blocker && e.blocker.target === e) e.blocker.target = null;
+    for (const sol of this.soldiers) if (sol.target === e) sol.target = null;
+    e.blocker = null;
     let g = e.def.bounty * (1 + this.mods.bounty);
     for (const t of this.towers) if (t.spec === 1 && t.s.tithe && Math.hypot(t.x - e.x, t.y - e.y) <= this.range(t)) { g *= 1 + t.s.tithe; break; }
     g = Math.round(g); this.gold += g; this.stats.earned += g; this.stats.kills++; if (e.def.boss) this.stats.bossKills++;
@@ -305,20 +348,21 @@ export class World {
         }
       }
       // movement / melee
-      if (e.stunT > 0) { e.stunT -= dt; continue; }
+      if (e.stunT > 0) { e.stunT -= dt; if (e.stunT <= 0) e.frozenT = 0; continue; }
       if (e.blocker) {
         const b = e.blocker;
         if (b.dead || b.hp <= 0 || b.target !== e) e.blocker = null;
-        else { e.atk -= dt; if (e.atk <= 0) { e.atk = 1; b.hp -= def.melee * (1 - b.armor) * (1 + (this.wave > 0 ? Math.min(1.5, this.level.hpMul - 1) * 0.5 : 0)); b.hitT = 0.12; } continue; }
+        else { e.atk -= dt; if (e.atk <= 0) { e.atk = 1; b.hp -= def.melee * (1 - b.armor) * this.meleeMul(); b.hitT = 0.12; } continue; }
       }
-      let sp = def.speed * (1 - (e.slowT > 0 ? e.slow : 0));
+      let sp = def.speed * this.rules.speed * (1 - (e.slowT > 0 ? e.slow : 0));
       if (e.hasteT > 0) sp *= 1.4; if (e.enraged) sp *= 1.7;
       e.dist += sp * dt;
       const path = this.paths[e.path];
       if (e.dist >= path.total) {
-        e.dead = true; e.leaked = true; this.lives -= def.lives; this.stats.leaked++;
+        const cost = this.gen ? Math.min(def.lives, 10) : def.lives; // in Endless / Daily a boss breaking through costs 10 lives, not the whole gate
+        e.dead = true; e.leaked = true; this.lives -= cost; this.stats.leaked++;
         if (def.steal) { const st = Math.min(this.gold, def.steal); this.gold -= st; this.ev({ k: 'steal', n: st }); }
-        this.ev({ k: 'leak', x: e.x, y: e.y, n: def.lives });
+        this.ev({ k: 'leak', x: e.x, y: e.y, n: cost });
         if (this.lives <= 0) { this.lives = 0; this.state = 'lost'; this.ev({ k: 'lost' }); }
         continue;
       }
@@ -351,7 +395,7 @@ export class World {
       if (t.disabledT > 0) { t.disabledT -= dt; continue; }
       const kind = t.def.kind, s = t.s;
       if (kind === 'barracks' || (kind === 'support' && !s.smite)) continue;
-      t.cd -= dt * (1 + t.haste + horn);
+      t.cd -= dt * (1 + t.haste + horn + this.mods.haste);
       if (t.cd > 0) continue;
       const range = this.range(t);
       const tg = this.pick(t, range);
@@ -430,7 +474,9 @@ export class World {
           if (s.vuln) { e.vuln = Math.max(e.vuln, s.vuln); e.vulnT = Math.max(e.vulnT, s.vulnT); }
           if (s.slow) this.applySlow(e, s.slow, s.slowT);
           this.ev({ k: 'hit', fx: p.fx, x: e.x, y: p.ty, crit });
-          this.src = p.t; this.damage(e, dmg, p.t.def.dtype, opt); this.src = null;
+          this.src = p.t; this.damage(e, dmg, p.t.def.dtype, opt);
+          if (p.splash) for (const o of this.enemies) if (!o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < p.splash) { this.damage(o, dmg * 0.5, p.t.def.dtype); if (s.slow) this.applySlow(o, s.slow, s.slowT); }
+          this.src = null;
         } else { p.x += (dx / d) * v; p.y += (dy / d) * v; }
       } else {
         p.life -= dt; const u = 1 - Math.max(0, p.life) / p.ft;
@@ -472,16 +518,18 @@ export class World {
   }
 
   // ------------------------------------------------------------------ spells
-  spellReady(id) { return SPELLS[id].unlock <= this.unlock && this.spellCd[id] <= 0 && (this.state === 'run' || this.state === 'prep'); }
+  spellScale() { return 1 + this.level.id * 0.1; }
+  spellReady(id) { return !this.rules.noSpells && SPELLS[id].unlock <= this.unlock && this.spellCd[id] <= 0 && (this.state === 'run' || this.state === 'prep'); }
   cast(id, x, y) {
     if (!this.spellReady(id)) return false;
     const sp = SPELLS[id];
-    if (id === 'meteor') this.meteors.push({ x, y, t: sp.delay, r: sp.radius, dmg: sp.dmg * (1 + this.mods.spell) * (0.6 + 0.4 * this.level.hpMul) });
+    this.stats.casts = (this.stats.casts || 0) + 1;
+    if (id === 'meteor') this.meteors.push({ x, y, t: sp.delay, r: sp.radius, dmg: sp.dmg * (1 + this.mods.spell) * this.spellScale() });
     else if (id === 'reinforce') {
       const near = nearestOnPaths(this.paths, x, y); if (near.dist > 90) return false;
       for (let i = 0; i < sp.n; i++) {
-        const hp = sp.hp * (1 + this.mods.spell) * (0.5 + 0.5 * this.level.hpMul);
-        this.soldiers.push({ uid: UID++, owner: null, x: near.x + (i ? 12 : -12), y: near.y - 30, home: { x: near.x + (i ? 13 : -13), y: near.y + (i ? 6 : -6) }, hp, maxhp: hp, dmg: sp.dmg * (0.5 + 0.5 * this.level.hpMul), armor: 0.1, selfHeal: 0, sprite: 'u_militia', life: sp.life, target: null, atk: 0, dead: false, face: 1, hitT: 0, slot: i });
+        const hp = sp.hp * (1 + this.mods.spell) * this.spellScale();
+        this.soldiers.push({ uid: UID++, owner: null, x: near.x + (i ? 12 : -12), y: near.y - 30, home: { x: near.x + (i ? 13 : -13), y: near.y + (i ? 6 : -6) }, hp, maxhp: hp, dmg: sp.dmg * this.spellScale(), armor: 0.1, selfHeal: 0, sprite: 'u_militia', life: sp.life, target: null, atk: 0, dead: false, face: 1, hitT: 0, slot: i });
       }
       this.ev({ k: 'reinforce', x: near.x, y: near.y });
     } else if (id === 'horn') { this.hornT = sp.t; this.ev({ k: 'horn' }); }
@@ -520,5 +568,9 @@ export class World {
     } else if (clear) { this.state = 'won'; this.ev({ k: 'won' }); }
   }
   stars() { const f = this.lives / this.maxLives; return this.state !== 'won' ? 0 : f >= 0.9 ? 3 : f >= 0.45 ? 2 : 1; }
+  heroKills() { return this.heroStats.kills + this.heroShooter.kills; }
+  // Daily Challenge score: finishing matters most, then lives kept, then kills and thrift.
+  // A win also earns a speed bonus, so calling waves early is how good players pull ahead.
+  dailyScore() { const won = this.state === 'won'; return Math.round((won ? 1500 + Math.max(0, 600 - this.time) * 4 : 0) + Math.max(0, this.wave + (this.state === 'lost' ? 0 : 1)) * 60 + this.lives * 120 + this.stats.kills * 2 + this.gold / 5); }
   score() { return Math.max(0, (this.wave + (this.state === 'lost' ? 0 : 1)) * 100 + this.stats.kills); }
 }

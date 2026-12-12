@@ -1,18 +1,20 @@
 // Last Bastion — boot, screens, HUD and input. The simulation lives in engine/sim.js, drawing in render.js.
-import { World } from './engine/sim.js';
+import { World, HARD_HP, HARD_LIVES } from './engine/sim.js';
 import { LEVELS, BIOMES } from './data/levels.js';
 import { TOWERS, TOWER_ORDER, SPELLS, SPELL_ORDER, SPEC_UNLOCK_LEVEL } from './data/towers.js';
 import { ENEMIES } from './data/enemies.js';
 import { Renderer, loadAssets, IMG } from './render.js';
 import { W, H, nearestOnPaths } from './engine/path.js';
 import { sfx, initAudio, unlockAudio, loadTracks, playMusic, setMusicOn, hasTrack, settings as aset } from './audio.js';
-import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK } from './save.js';
+import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily } from './save.js';
+import { HEROES, HERO_ORDER, BOONS, DAILY_RULES, DAILY_WAVES, dailySetup, ACHIEVEMENTS } from './data/extras.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const stage = $('#stage'), cv = $('#cv'), R = new Renderer(cv);
 const STEP = 1 / 60;
 let scale = 1, world = null, levelId = 0, mode = 'normal', speed = 1, paused = false, ended = false, screen = 'load', prevScreen = 'title', acc = 0, last = 0;
+let lastExtra = null, draftOpen = false;
 let armed = null, rallyPlot = -1, popupPlot = -1, popupKind = null, sellArm = false, hudCache = {}, introQ = [], introT = 0, tut = null, pointer = { x: 0, y: 0, touch: false };
 const ui = { hoverPlot: -1, selPlot: -1, rangeAt: null, aim: null, canAfford: false, inspect: null };
 // node positions on the square world map (authored in a 900px space, shown 720px wide at x=280)
@@ -57,14 +59,41 @@ function buildMap() {
   });
   $('#starcount').textContent = `⭐ ${totalStars()} / ${LEVELS.length * 4} · Commander Lv ${heroLevel()}`;
   $('#b-up').textContent = freeStars() > 0 ? `⭐ Upgrades (${freeStars()})` : '⭐ Upgrades';
+  buildSide();
+}
+// Left sidebar of the world map: today's Daily Challenge, the chosen hero, medals.
+function todaysDaily() { const key = dateKey(), d = dailySetup(key, LEVELS.length); const rules = {}; for (const id of d.rules) Object.assign(rules, DAILY_RULES[id].rules); return { key, level: d.level, ruleIds: d.rules, rules, seed: d.seed }; }
+function buildSide() {
+  const side = $('#side'), d = todaysDaily(), L = LEVELS[d.level], best = save.daily.best[d.key], streak = dailyStreakAlive(), played = save.daily.last === d.key, h = HEROES[currentHero()];
+  const open = progress() >= 1;
+  side.innerHTML = `<div class="sidecard panel daily"><div class="sh">📅 DAILY CHALLENGE</div><h3>${L.name}</h3>
+      <div class="rules">${d.ruleIds.map((id) => `<div><b>${DAILY_RULES[id].icon} ${DAILY_RULES[id].name}</b><span>${DAILY_RULES[id].desc}</span></div>`).join('')}</div>
+      <div class="ds">${DAILY_WAVES} waves · every tower unlocked · same for everyone today</div>
+      <div class="ds">${best ? `Your best today: <b>${best.toLocaleString()}</b>` : 'Not played today'} · 🔥 streak <b>${streak}</b>${played ? '' : streak ? ' (play to keep it)' : ''}</div>
+      <button class="btn ${played ? 'dark' : ''}" id="b-daily" ${open ? '' : 'disabled'}>${open ? (played ? 'Play Again' : 'Play Today\'s Challenge') : 'Beat level 1 to unlock'}</button></div>
+    <div class="sidecard panel herocard"><img src="sprites/${h.sprite}.png" alt=""><div><div class="sh">YOUR HERO · LV ${heroLevel()}</div><h3>${h.name}</h3><div class="ds">${h.title}</div><button class="btn dark small" id="b-hero">Change Hero</button></div></div>
+    <button class="btn dark" id="b-ach">🏅 Medals ${achCount()} / ${ACHIEVEMENTS.length}</button>`;
+  if (open) click($('#b-daily'), () => startLevel(d.level, 'daily', d)); click($('#b-hero'), heroPicker); click($('#b-ach'), medals);
+}
+function heroPicker() {
+  const c = modal(`<button class="ico x">✕</button><h2>Choose Your Hero</h2><div class="herogrid">${HERO_ORDER.map((id) => { const h = HEROES[id], un = heroUnlocked(id), a = h.unlock && ACHIEVEMENTS.find((x) => x.id === h.unlock);
+    return `<div class="heropick panel ${un ? '' : 'locked'} ${currentHero() === id ? 'sel' : ''}" data-id="${id}"><img src="sprites/${h.sprite}.png" alt=""><h3>${h.name}</h3><div class="ds"><b>${h.title}</b></div><p>${h.desc}</p>${un ? `<button class="btn small ${currentHero() === id ? 'dark' : ''}">${currentHero() === id ? 'Selected' : 'Choose'}</button>` : `<div class="lock">🔒 ${a.name}: ${a.desc}</div>`}</div>`; }).join('')}</div>
+    <p style="font-size:13px;opacity:.8">Every hero grows with your stars (level ${heroLevel()} now). You can switch between levels at any time.</p>`);
+  c.style.width = '900px'; click(c.querySelector('.x'), closeModal);
+  c.querySelectorAll('.heropick:not(.locked) .btn').forEach((b) => click(b, () => { setHero(b.closest('.heropick').dataset.id); closeModal(); buildSide(); }));
+}
+function medals() {
+  const c = modal(`<button class="ico x">✕</button><h2>Medals ${achCount()} / ${ACHIEVEMENTS.length}</h2><div class="achgrid">${ACHIEVEMENTS.map((a) => { const got = !!save.ach[a.id]; let pr = ''; try { pr = a.test(save, save.life)[1]; } catch (e) { pr = ''; }
+    return `<div class="ach ${got ? 'got' : ''}"><div class="ai">${a.icon}</div><div><b>${a.name}</b><span>${a.desc}</span>${a.reward ? `<i>${a.reward}</i>` : ''}</div><em>${got ? '✔' : pr || ''}</em></div>`; }).join('')}</div>`);
+  c.style.width = '980px'; click(c.querySelector('.x'), closeModal);
 }
 function levelCard(i) {
   const L = LEVELS[i], rec = levelRec(i), b = BIOMES[L.biome];
   const c = modal(`<button class="ico x">✕</button><div style="opacity:.8;letter-spacing:3px;font-size:13px">${b.name.toUpperCase()} · LEVEL ${i + 1}</div><h2>${L.name}</h2>
     <div class="bigstars" style="font-size:40px">${[0, 1, 2].map((k) => `<span class="${k < rec.stars ? 'on' : ''}">★</span>`).join('')}${rec.heroic ? '<span class="on" style="color:#ff8a5a">★</span>' : ''}</div>
     <p>${L.blurb}</p><div class="stats"><div><b>${L.waves}</b>waves</div><div><b>${L.gold}</b>gold</div><div><b>${L.paths.length}</b>road${L.paths.length > 1 ? 's' : ''}</div>${save.endless[i] ? `<div><b>${save.endless[i]}</b>endless best</div>` : ''}</div>
-    <div class="row"><button class="btn" id="go">Play</button>${rec.stars ? '<button class="btn red" id="go-h" title="Tougher monsters, only 5 lives. Earns a bonus star.">Heroic</button><button class="btn dark" id="go-e" title="Survive as long as you can.">Endless</button>' : ''}</div>
-    ${rec.stars ? '<p style="font-size:13px;opacity:.75;margin:12px 0 0">Heroic: monsters +40% health, only 5 lives, +1 ⭐. Endless: waves never stop — post your best score.</p>' : ''}`);
+    <div class="row"><button class="btn" id="go">Play</button>${rec.stars ? `<button class="btn red" id="go-h" title="Tougher monsters, only ${HARD_LIVES} lives. Earns a bonus star.">Hard Mode${rec.heroic ? ' ✔' : ''}</button><button class="btn dark" id="go-e" title="Survive as long as you can.">Endless</button>` : ''}</div>
+    <p style="font-size:13px;opacity:.75;margin:12px 0 0">${rec.stars ? `<b>Hard Mode:</b> monsters have +${Math.round((HARD_HP - 1) * 100)}% health and you get only ${HARD_LIVES} lives. Beat it for a bonus ⭐${rec.heroic ? ' (earned)' : ''}.<br><b>Endless:</b> the waves never stop. Post your best score.` : 'Win this level to unlock its Hard Mode (bonus ⭐) and Endless mode.'}</p>`);
   click(c.querySelector('.x'), closeModal); click(c.querySelector('#go'), () => startLevel(i, 'normal'));
   if (rec.stars) { click(c.querySelector('#go-h'), () => startLevel(i, 'heroic')); click(c.querySelector('#go-e'), () => startLevel(i, 'endless')); }
 }
@@ -122,18 +151,23 @@ function howTo() {
   <b>Know your enemy</b> — tap any monster to see its health, armor and weakness.<br>
   <b>Waves</b> — monsters march from the cave to your gate. Each one that gets through costs lives. Call the next wave early for bonus gold.<br>
   <b>Counters</b> — <span style="color:#c9d2dc">armored</span> monsters shrug off arrows and cannon shot: use magic, poison or fire. <span style="color:#c59bff">Magic-resistant</span> ones need steel. Flyers can only be hit by some towers.<br>
-  <b>Spells</b> — Meteor, Reinforcements and the War Horn recharge over time. Use them when a wave is about to break through.<br>
-  <b>Stars</b> — finish with most of your lives for 3 ⭐ and spend stars on permanent upgrades.<br>
+  <b>Spells</b> — Meteor, Militia and the War Horn recharge over time. Use them when a wave is about to break through.<br>
+  <b>Daily Challenge</b> — one map a day with two twists, the same for everyone. Keep your streak and climb the day's board. In Daily and Endless you choose a boon every few waves.<br>
+  <b>Stars</b> — finish with most of your lives for 3 ⭐ and spend stars on permanent upgrades. Every level you beat also unlocks its Hard Mode (one more ⭐) and Endless mode.<br>
   <b>Keys</b> — Space: call wave · 1-3: spells · H: move Commander · F: speed · P: pause · Esc: cancel.</p><div class="row"><button class="btn" id="ok">Got it</button></div>`);
   c.style.width = '680px'; click(c.querySelector('.x'), closeModal); click(c.querySelector('#ok'), closeModal);
 }
 
 // ------------------------------------------------------------------ level lifecycle
-function startLevel(id, m) {
-  closeModal(); levelId = id; mode = m; const L = LEVELS[id];
-  world = new World(L, { mode: m, mods: mods(), unlock: Math.max(id, progress()), seed: (Math.random() * 1e6) | 0, hero: true, heroLevel: heroLevel() });
+function startLevel(id, m, extra) {
+  closeModal(); levelId = id; mode = m; const L = LEVELS[id]; lastExtra = m === 'daily' ? extra || todaysDaily() : null; draftOpen = false;
+  // Daily Challenge is the same for everyone: no star upgrades, a fixed hero level, every tower, a fixed seed and the day's rules.
+  world = m === 'daily'
+    ? new World(L, { mode: 'daily', mods: {}, unlock: 99, seed: lastExtra.seed, rules: lastExtra.rules, drafts: 3, hero: true, heroLevel: 5, heroType: currentHero() })
+    : new World(L, { mode: m, mods: mods(), unlock: Math.max(id, progress()), seed: (Math.random() * 1e6) | 0, hero: true, heroLevel: heroLevel(), heroType: currentHero(), drafts: m === 'endless' ? 3 : 0 });
   R.reset(); R.buildLevel(world); ended = false; paused = false; acc = 0; armed = null; ui.inspect = null; $('#inspect').classList.remove('on'); hudCache = {}; introQ = []; introT = 0; closePopup();
-  $('#lvlname').textContent = L.name + (m === 'heroic' ? ' — Heroic' : m === 'endless' ? ' — Endless' : '');
+  $('#lvlname').textContent = (m === 'daily' ? 'Daily Challenge — ' : '') + L.name + (m === 'heroic' ? ' — Hard Mode' : m === 'endless' ? ' — Endless' : '');
+  $('#boons').innerHTML = m === 'daily' ? lastExtra.ruleIds.map((r) => `<span class="rule" title="${DAILY_RULES[r].name}: ${DAILY_RULES[r].desc}">${DAILY_RULES[r].icon}</span>`).join('') : '';
   $('#paused').style.display = 'none'; $('#b-pause').textContent = '⏸'; $('#bossbar').style.display = 'none'; $('#intro').classList.remove('on');
   speed = save.settings.speed || 1; $('#b-speed').textContent = speed + '×';
   buildSpells(); show('hud'); playMusic(L.boss ? 'boss' : L.biome === 'gloomfen' || L.biome === 'ashlands' || L.biome === 'dreadmarch' ? 'battle_dark' : 'battle');
@@ -143,10 +177,13 @@ function startLevel(id, m) {
 }
 function endLevel(won) {
   if (ended) return; ended = true; closePopup(); disarm();
-  const stars = world.stars(), score = world.score();
+  const daily = mode === 'daily', stars = world.stars(), score = daily ? world.dailyScore() : world.score();
   const prevProg = progress();
-  const gained = recordResult(levelId, mode, stars, score);
+  const gained = daily ? 0 : recordResult(levelId, mode, stars, score);
   if (mode === 'endless') postScore(score);
+  addLife({ kills: world.stats.kills, bosses: world.stats.bossKills, gold: world.stats.earned, boons: world.boons.length, wins: won ? 1 : 0, bestEndlessWave: mode === 'endless' ? world.wave + 1 : 0 });
+  const dres = daily ? recordDaily(lastExtra.key, score, won) : null; if (daily) postDaily(lastExtra.key, score);
+  const newMedals = checkAchievements();
   for (const t of world.seen) if (!save.seen.includes(t)) save.seen.push(t); persist();
   setTimeout(() => {
     playMusic(won ? 'victory' : 'defeat'); if (!hasTrack(won ? 'victory' : 'defeat')) sfx(won ? 'victory' : 'defeat');
@@ -157,16 +194,20 @@ function endLevel(won) {
       if (nt) unlock += `<div class="unlock"><img src="sprites/${TOWERS[nt].sprite}.png"><div><b>New tower: ${TOWERS[nt].name}</b><br>${TOWERS[nt].desc}</div></div>`;
       if (ns) unlock += `<div class="unlock"><div style="font-size:50px">${SPELLS[ns].icon}</div><div><b>New spell: ${SPELLS[ns].name}</b><br>${SPELLS[ns].desc}</div></div>`;
       if (p === SPEC_UNLOCK_LEVEL) unlock += `<div class="unlock"><div style="font-size:50px">🌟</div><div><b>Masteries unlocked</b><br>Rank-3 towers can now specialize into one of two powerful masteries.</div></div>`;
-      if (p >= LEVELS.length) unlock += `<div class="unlock"><div style="font-size:50px">👑</div><div><b>The realm is saved!</b><br>Try Heroic and Endless on every map to prove your mastery.</div></div>`;
+      if (p >= LEVELS.length) unlock += `<div class="unlock"><div style="font-size:50px">👑</div><div><b>The realm is saved!</b><br>Try Hard Mode and Endless on every map to prove your mastery.</div></div>`;
     }
-    const head = mode === 'endless' ? `<h2>Overrun at wave ${world.wave + 1}</h2><p>Score <b style="font-size:28px;color:#ffe17a">${score}</b>${score >= (save.endless[levelId] || 0) ? ' — new best!' : ''}</p>`
-      : won ? `<h2>${mode === 'heroic' ? 'Heroic Victory!' : 'Victory!'}</h2><div class="bigstars">${mode === 'heroic' ? '<span data-s style="--c:#ff8a5a">★</span>' : '<span data-s>★</span><span data-s>★</span><span data-s>★</span>'}</div>${gained > 0 ? `<p>+${gained} ⭐ to spend on upgrades</p>` : ''}`
+    const medalHtml = newMedals.map((a) => `<div class="unlock"><div style="font-size:44px">${a.icon}</div><div><b>Medal earned: ${a.name}</b><br>${a.desc}${a.reward ? `<br><span style="color:#8dff8a">${a.reward}</span>` : ''}</div></div>`).join('');
+    const head = daily ? `<h2>${won ? 'Daily Challenge Complete!' : 'Daily Challenge Over'}</h2><p>Score <b style="font-size:30px;color:#ffe17a">${score.toLocaleString()}</b>${dres.improved ? ' — your best today!' : ` (best today ${dres.best.toLocaleString()})`}<br>🔥 Daily streak: <b>${save.daily.streak}</b> day${save.daily.streak === 1 ? '' : 's'}${profileName() ? '' : '<br><span style="font-size:13px;opacity:.8">Set a nickname in the ImagineX console to appear on the board.</span>'}</p><div id="dboard" class="dboard">Loading today\'s leaderboard…</div>`
+      : mode === 'endless' ? `<h2>Overrun at wave ${world.wave + 1}</h2><p>Score <b style="font-size:28px;color:#ffe17a">${score}</b>${score >= (save.endless[levelId] || 0) ? ' — new best!' : ''}</p>`
+      : won ? `<h2>${mode === 'heroic' ? 'Hard Mode Victory!' : 'Victory!'}</h2><div class="bigstars">${mode === 'heroic' ? '<span data-s style="--c:#ff8a5a">★</span>' : '<span data-s>★</span><span data-s>★</span><span data-s>★</span>'}</div>${gained > 0 ? `<p>+${gained} ⭐ to spend on upgrades</p>` : ''}`
       : `<h2 style="color:#ff8a6a">Defeat</h2><p>The gate has fallen at wave ${world.wave + 1} of ${L.waves}. ${hintFor()}</p>`;
-    const c = modal(`${head}<div class="stats"><div><b>${world.stats.kills}</b>slain</div><div><b>${world.lives}/${world.maxLives}</b>lives</div><div><b>${world.stats.earned}</b>gold earned</div></div>${unlock}
+    const c = modal(`${head}<div class="stats"><div><b>${world.stats.kills}</b>slain</div><div><b>${world.lives}/${world.maxLives}</b>lives</div><div><b>${world.stats.earned}</b>gold earned</div>${world.boons.length ? `<div><b>${world.boons.length}</b>boons</div>` : ''}</div>${unlock}${medalHtml}
       <div class="row">${won && mode === 'normal' && nextId >= 0 ? '<button class="btn" id="e-next">Next Level</button>' : ''}<button class="btn ${won ? 'dark' : ''}" id="e-retry">${won ? 'Replay' : 'Try Again'}</button><button class="btn dark" id="e-map">World Map</button></div>`);
     if (won) { const n = mode === 'heroic' ? 1 : stars; c.querySelectorAll('[data-s]').forEach((s, i) => { if (i < n) setTimeout(() => { s.classList.add('on'); if (mode === 'heroic') s.style.color = '#ff8a5a'; sfx('star'); }, 350 + i * 380); }); }
     const nx = c.querySelector('#e-next'); if (nx) click(nx, () => startLevel(nextId, 'normal'));
-    click(c.querySelector('#e-retry'), () => startLevel(levelId, mode)); click(c.querySelector('#e-map'), () => { closeModal(); world = null; show('map'); });
+    click(c.querySelector('#e-retry'), () => startLevel(levelId, mode, lastExtra));
+    if (daily) fetchDaily(lastExtra.key).then((rows) => { const box = c.querySelector('#dboard'); if (!box) return; if (!rows) { box.textContent = 'Leaderboard unavailable right now.'; return; } const me = profileName(); box.innerHTML = rows.length ? '<b>Today\'s top scores</b>' + rows.slice(0, 8).map((r, i) => `<div class="${r.nickname === me ? 'me' : ''}"><span>${i + 1}.</span><span>${String(r.nickname).replace(/[<>&]/g, '')}</span><span>${Number(r.score).toLocaleString()}</span></div>`).join('') : 'No scores posted yet today. Be the first!'; });
+    newMedals.forEach((a, i) => setTimeout(() => toast(`🏅 Medal earned: ${a.name}`), 600 + i * 900)); click(c.querySelector('#e-map'), () => { closeModal(); world = null; show('map'); });
   }, won ? 1300 : 900);
 }
 function hintFor() {
@@ -177,15 +218,15 @@ function hintFor() {
 function pauseMenu() {
   if (!world || ended) return; paused = true;
   const c = modal(`<h2>Paused</h2><p>${LEVELS[levelId].name} — wave ${Math.max(1, world.wave + 1)}${world.endless ? '' : ' of ' + world.totalWaves}</p><div class="row" style="flex-direction:column;align-items:center"><button class="btn" id="p-r" style="width:240px">Resume</button><button class="btn dark" id="p-re" style="width:240px">Restart Level</button><button class="btn dark" id="p-h" style="width:240px">How to Play</button><button class="btn dark" id="p-q" style="width:240px">Quit to Map</button></div>`);
-  click(c.querySelector('#p-r'), () => { closeModal(); paused = false; }); click(c.querySelector('#p-re'), () => startLevel(levelId, mode));
+  click(c.querySelector('#p-r'), () => { closeModal(); paused = false; }); click(c.querySelector('#p-re'), () => startLevel(levelId, mode, lastExtra));
   click(c.querySelector('#p-h'), () => { howTo(); const m = $('#modal'); m.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setTimeout(pauseMenu, 0))); });
-  click(c.querySelector('#p-q'), () => { closeModal(); if (world.endless && world.wave > 0) { recordResult(levelId, 'endless', 0, world.score()); postScore(world.score()); } world = null; show('map'); });
+  click(c.querySelector('#p-q'), () => { closeModal(); if (world.endless && world.wave > 0) { recordResult(levelId, 'endless', 0, world.score()); postScore(world.score()); addLife({ kills: world.stats.kills, bosses: world.stats.bossKills, gold: world.stats.earned, boons: world.boons.length, bestEndlessWave: world.wave + 1 }); checkAchievements(); } world = null; show('map'); });
 }
 
 // ------------------------------------------------------------------ HUD
 function buildSpells() {
   const box = $('#spells'); box.innerHTML = '';
-  const hb = el('button', 'spell hero', `<img src="sprites/u_hero.png" alt=""><span class="k">H</span><div class="cd"></div><div class="hpb"><i></i></div><span class="n">Lv ${world.heroLvl}</span>`); hb.dataset.id = 'hero'; hb.title = 'Commander: tap, then tap the road to move him'; click(hb, armHero); box.appendChild(hb);
+  const hb = el('button', 'spell hero', `<img src="sprites/${HEROES[world.heroType].sprite}.png" alt=""><span class="k">H</span><div class="cd"></div><div class="hpb"><i></i></div><span class="n">Lv ${world.heroLvl}</span>`); hb.dataset.id = 'hero'; hb.title = `${HEROES[world.heroType].name}: tap, then tap the road to move`; click(hb, armHero); box.appendChild(hb);
   SPELL_ORDER.forEach((id, i) => {
     const sp = SPELLS[id]; if (sp.unlock > world.unlock) return;
     const b = el('button', 'spell', `${sp.icon}<span class="k">${i + 1}</span><div class="cd"></div><span class="n">${sp.name}</span>`); b.dataset.id = id; b.title = sp.desc;
@@ -202,7 +243,7 @@ function useSpell(id) {
   if (armed && pointer.touch) toast(id === 'meteor' ? 'Tap where the meteor should land' : 'Tap the road to place militia');
 }
 function setChip(id, v, bump) { if (hudCache[id] === v) return; const c = $(id); c.querySelector('span').innerHTML = v; if (bump && hudCache[id] != null) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } hudCache[id] = v; }
-function updateHud(force) {
+function updateHud(force, dt = 1 / 60) {
   if (!world) return;
   setChip('#c-lives', world.lives, true); setChip('#c-gold', world.gold);
   setChip('#c-wave', world.endless ? `${Math.max(0, world.wave + 1)}` : `${Math.max(0, world.wave + 1)}<small> / ${world.totalWaves}</small>`);
@@ -227,31 +268,38 @@ function updateHud(force) {
   if (ui.inspect) { const e = ui.inspect, ic = $('#inspect'); if (e.dead) { ui.inspect = null; ic.classList.remove('on'); } else { ic.querySelector('.hp i').style.width = Math.max(0, (e.hp / e.maxhp) * 100) + '%'; ic.querySelector('.hp span').textContent = Math.ceil(e.hp) + ' / ' + Math.ceil(e.maxhp); } }
   let cheapest = Infinity; for (const id of TOWER_ORDER) if (world.canBuild(id)) cheapest = Math.min(cheapest, TOWERS[id].cost);
   ui.canAfford = world.gold >= cheapest;
-  if (popupPlot >= 0 && hudCache.pg !== world.gold) { hudCache.pg = world.gold; refreshPopup(); }
+  if (popupPlot >= 0) { const sig = popupSig(); if (hudCache.pg !== sig) { hudCache.pg = sig; refreshPopup(); } }
   // new-enemy intro cards
   for (const t of world.seen) if (!save.seen.includes(t) && !ENEMIES[t].hidden) { save.seen.push(t); introQ.push(t); persist(); }
   const ic = $('#intro');
-  if (introT > 0) { introT -= 1 / 60; if (introT <= 0) ic.classList.remove('on'); }
+  if (introT > 0) { introT -= dt; if (introT <= 0) ic.classList.remove('on'); }
   else if (introQ.length) { const d = ENEMIES[introQ.shift()]; ic.querySelector('img').src = `sprites/${d.sprite}.png`; ic.querySelector('small').textContent = d.boss ? 'BOSS' : 'NEW ENEMY'; ic.querySelector('h3').textContent = d.name; ic.querySelector('.tip').textContent = d.tip; ic.classList.add('on'); introT = 6; }
   // tutorial
   if (tut) {
-    const h = $('#hint'); tut.t += 1 / 60; let txt = '', x = 0, y = 0;
+    const h = $('#hint'); tut.t += dt; let txt = '', x = 0, y = 0;
     if (tut.step === 0) { if (world.towers.length) tut.step = 1; else { const p = world.plots.reduce((a, b) => ((b.cov || 0) > (a.cov || 0) ? b : a), world.plots[2]); txt = '👆 Tap a glowing build site to raise your first tower'; x = p.x - 150; y = p.y - 110; } }
     if (tut.step === 1) { if (world.state !== 'prep') { tut.step = 2; tut.t = 0; } else if (world.towers.length >= 2 || world.gold < 70) { txt = 'Ready? Start the first wave! 👇'; x = 30; y = H - 150; } else if (popupPlot < 0) { txt = 'Build another tower — you still have gold'; x = 440; y = 90; } }
     if (tut.step === 2) { if (world.spellCd.meteor > 0 || world.wave >= 2) { tut.step = 3; tut.t = 0; } else if (tut.t > 7 && world.enemies.length > 3) { txt = 'In trouble? Tap ☄️ Meteor, then tap the road 👉'; x = W - 420; y = H - 150; } }
-    if (tut.step === 3) { if (tut.t > 14 || world.wave >= 3) { tut = null; save.tut.l0 = 1; persist(); } else if (tut.t > 2 && tut.t < 12 && world.towers.some((t) => world.upgradeCost(t) <= world.gold)) { txt = 'Tap a tower to upgrade it ⬆'; x = 440; y = 90; } }
+    if (tut.step === 3) { if (tut.t > 14 || world.wave >= 3) { tut = null; save.tut.l0 = 1; persist(); } else if (tut.t > 2 && tut.t < 12 && world.towers.some((t) => world.upgradeCost(t) != null && world.upgradeCost(t) <= world.gold)) { txt = 'Tap a tower to upgrade it ⬆'; x = 440; y = 90; } }
     if (txt && popupPlot < 0) { h.textContent = txt; h.style.left = Math.max(10, Math.min(W - 310, x)) + 'px'; h.style.top = Math.max(60, y) + 'px'; h.classList.add('on'); } else h.classList.remove('on');
   } else if (hudCache.hint !== 0) { $('#hint').classList.remove('on'); hudCache.hint = 0; }
 }
 
 // ------------------------------------------------------------------ build / tower popup
+// What the open popup would look like right now: which buttons are affordable. The popup is rebuilt only when this changes.
+function popupSig() {
+  const plot = world.plots[popupPlot]; if (!plot) return '';
+  if (!plot.tower) return 'b' + TOWER_ORDER.map((id) => (world.canBuild(id) && world.gold >= TOWERS[id].cost ? 1 : 0)).join('');
+  const t = plot.tower, c = world.upgradeCost(t);
+  return 't' + t.uid + '/' + t.lvl + '/' + t.spec + '/' + (c != null && world.gold >= c ? 1 : 0) + (world.gold >= t.def.specCost ? 1 : 0) + '/' + t.mode + '/' + (sellArm ? 1 : 0) + '/' + world.sellValue(t);
+}
 function closePopup() { popupPlot = -1; popupKind = null; sellArm = false; ui.selPlot = -1; ui.rangeAt = null; $('#popup').classList.remove('on'); }
 function placePopup(p) {
   const pop = $('#popup'); pop.classList.add('on'); const w = 368, h = pop.offsetHeight || 260;
   let x = p.x + 62; if (x + w > W - 8) x = p.x - 62 - w; let y = p.y - h / 2 - 20; y = Math.max(58, Math.min(H - h - 8, y));
   pop.style.left = Math.max(8, x) + 'px'; pop.style.top = y + 'px';
 }
-function openPopup(pi) { popupPlot = pi; ui.selPlot = pi; sellArm = false; popupKind = world.plots[pi].tower ? 'tower' : 'build'; hudCache.sel = null; refreshPopup(); }
+function openPopup(pi) { popupPlot = pi; ui.selPlot = pi; sellArm = false; popupKind = world.plots[pi].tower ? 'tower' : 'build'; hudCache.sel = null; refreshPopup(); hudCache.pg = popupSig(); }
 function refreshPopup() {
   if (popupPlot < 0 || !world) return; const plot = world.plots[popupPlot], pop = $('#popup');
   if (popupKind === 'build' && plot.tower) popupKind = 'tower';
@@ -321,8 +369,9 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.button === 2) { disarm(); closePopup(); return; }
   if (armed === 'rally') { if (world.setRally(rallyPlot, p.x, p.y)) disarm(); else sfx('deny'); return; }
   if (armed === 'hero') { if (world.moveHero(p.x, p.y)) disarm(); else sfx('deny'); return; }
-  if (world.hero && !world.hero.dead && Math.hypot(world.hero.x - p.x, world.hero.y - 28 - p.y) < 30) { sfx('click'); armHero(); return; }
   if (armed) { const a = aimInfo(p.x, p.y); if (a.ok && world.cast(armed, a.x, a.y)) disarm(); else sfx('deny'); return; }
+  // tapping the Commander arms his move — only when nothing else is being aimed (a meteor dropped on the fight around him must still cast)
+  if (world.hero && !world.hero.dead && plotAt(p.x, p.y) < 0 && Math.hypot(world.hero.x - p.x, world.hero.y - 28 - p.y) < 30) { sfx('click'); armHero(); return; }
   const pi = plotAt(p.x, p.y);
   if (pi >= 0) { if (pi === popupPlot) closePopup(); else { sfx('click'); openPopup(pi); } return; }
   closePopup(); const en = enemyAt(p.x, p.y);
@@ -354,16 +403,24 @@ $('#intro').addEventListener('click', () => { introT = 0.01; });
 $('#inspect').addEventListener('click', () => { ui.inspect = null; $('#inspect').classList.remove('on'); });
 window.addEventListener('pointerdown', unlockAudio, { once: true });
 
+// Boon draft (Endless + Daily): the game pauses until one of three is picked.
+function openDraft() {
+  draftOpen = true; paused = true; closePopup(); disarm();
+  const c = modal(`<div style="letter-spacing:3px;font-size:13px;opacity:.8">WAVE ${world.wave + 1} · CHOOSE A BOON</div><h2>A Gift for the Garrison</h2><div class="boongrid">${world.draft.map((id, i) => `<button class="boon panel" data-i="${i}"><div class="bi">${BOONS[id].icon}</div><b>${BOONS[id].name}</b><span>${BOONS[id].desc}</span></button>`).join('')}</div>${world.boons.length ? `<p style="font-size:13px;opacity:.8">Collected so far: ${world.boons.map((id) => BOONS[id].icon).join(' ')}</p>` : ''}`);
+  c.style.width = '860px';
+  c.querySelectorAll('.boon').forEach((b) => click(b, () => { world.takeBoon(+b.dataset.i); closeModal(); paused = false; draftOpen = false; const rules = mode === 'daily' ? lastExtra.ruleIds.map((r) => `<span class="rule" title="${DAILY_RULES[r].name}: ${DAILY_RULES[r].desc}">${DAILY_RULES[r].icon}</span>`).join('') : ''; $('#boons').innerHTML = rules + world.boons.map((id) => `<span title="${BOONS[id].name}: ${BOONS[id].desc}">${BOONS[id].icon}</span>`).join(''); buildSpells(); }));
+}
 const hooks = { toast, wave: () => { hudCache.pw = null; }, end: endLevel };
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
   if (world && screen === 'hud') {
+    if (world.draft && !draftOpen && !ended && !$('#modal').classList.contains('on')) openDraft();
     if (!paused && !ended) { acc += dt * speed; let n = 0; while (acc >= STEP && n++ < 8) { world.step(STEP); acc -= STEP; } if (acc > STEP) acc = 0; }
     else if (ended && !paused) { /* let effects finish */ }
     R.consume(world, sfx, hooks);
     R.ctx.setTransform(R.k, 0, 0, R.k, 0, 0);
     R.draw(world, ui, paused ? 0 : dt * (ended ? 1 : speed));
-    updateHud();
+    updateHud(false, paused ? 0 : dt);
   }
   requestAnimationFrame(frame);
 }

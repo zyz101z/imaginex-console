@@ -6,7 +6,7 @@ import { HALF_W, W, H, posAt, distToPaths, mulberry32 } from './engine/path.js';
 export const IMG = {};
 export const SPRITES = ['t_archer', 't_cannon', 't_mage', 't_frost', 't_storm', 't_poison', 't_barracks', 't_ballista', 't_flame', 't_shrine',
   'e_goblin', 'e_wolf', 'e_orc', 'e_shieldorc', 'e_skeleton', 'e_slime', 'e_spider', 'e_troll', 'e_shaman', 'e_necro', 'e_wraith', 'e_knight', 'e_ogre', 'e_golem', 'e_imp', 'e_ratling',
-  'e_bat', 'e_harpy', 'e_gargoyle', 'e_wyvern', 'b_warlord', 'b_lich', 'b_dragon', 'b_treant', 'b_demonking', 'e_hellhound', 'e_demon', 'e_warlock', 'e_fiend', 'u_soldier', 'u_knight', 'u_militia', 'u_hero', 'u_hero_atk',
+  'e_bat', 'e_harpy', 'e_gargoyle', 'e_wyvern', 'b_warlord', 'b_lich', 'b_dragon', 'b_treant', 'b_demonking', 'e_hellhound', 'e_demon', 'e_warlock', 'e_fiend', 'u_soldier', 'u_knight', 'u_militia', 'u_hero', 'u_hero_atk', 'u_ranger', 'u_ranger_atk', 'u_mage', 'u_mage_atk',
   'p_obelisk', 'p_thorns', 'p_bones', 'p_darkcrystal',
   ...['archer', 'cannon', 'barracks', 'mage', 'frost', 'poison', 'ballista', 'storm', 'flame', 'shrine'].flatMap((t) => [`m_${t}_0`, `m_${t}_1`]),
   'p_oak', 'p_pine', 'p_bush', 'p_rock', 'p_snowpine', 'p_icerock', 'p_deadtree', 'p_lavarock', 'p_mushroom', 'p_swamptree', 'p_ruin', 'p_plot', 'p_gate', 'p_cave'];
@@ -198,6 +198,8 @@ export class Renderer {
         case 'cleave': this.fx.push({ k: 'slash', x: e.x, y: e.y - 16, face: e.face, t: 0, max: 0.18 }); sfx('clang'); break;
         case 'herodie': this.puff(e.x, e.y - 20, 24, '#ffe9a0', { sp: 140, add: true, life: 0.8 }); this.text(e.x, e.y - 60, 'Commander down!', '#ff8a6a', 18); sfx('sdie'); hooks.toast('Your Commander has fallen and will return in 14 seconds'); break;
         case 'herospawn': this.fx.push({ k: 'smite', x: e.x, y: e.y, t: 0, max: 0.5 }); this.puff(e.x, e.y - 20, 20, '#ffe9a0', { sp: 120, add: true }); sfx('reinforce'); break;
+        case 'heroshot': this.glow(e.x, e.y, e.fx === 'mage' ? 30 : 14, e.fx === 'mage' ? '#8fd0ff' : '#fff1c2', 0.16); sfx('shot_' + e.fx); break;
+        case 'boon': this.flash = 0.35; this.flashCol = '#ffe9a0'; sfx('spec'); break;
         case 'sdie': this.puff(e.x, e.y - 10, 8, '#c9d6ff', { sp: 70 }); sfx('sdie'); break;
         case 'clang': if (Math.random() < 0.5) this.puff(e.x, e.y - 14, 2, '#fff', { sp: 60, size: 2.5, life: 0.2 }); sfx('clang'); break;
         case 'heal': this.text(e.x, e.y - 24, '+', '#7dff8a', 16); break;
@@ -210,7 +212,7 @@ export class Renderer {
         case 'disable': this.fx.push({ k: 'beam', x: e.from.x, y: e.from.y - 60, tx: e.x, ty: e.y - 40, w: 2, t: 0, max: 0.45, col: e.fx === 'fire' ? '#ff7a2e' : e.fx === 'roots' ? '#7a5a2e' : '#8cff9a' }); this.text(e.x, e.y - 100, e.fx === 'fire' ? 'BURNING!' : e.fx === 'roots' ? 'ENTANGLED!' : 'CURSED!', '#ff8a6a', 16); sfx('disable'); break;
         case 'leak': this.flash = 0.45; this.flashCol = '#ff2a2a'; this.shake = Math.max(this.shake, 6); this.text(e.x, Math.min(H - 40, Math.max(60, e.y)) - 30, '-' + e.n + ' ♥', '#ff5a5a', 22); sfx('leak'); break;
         case 'steal': if (e.n) hooks.toast(`A thief stole ${e.n} gold!`); break;
-        case 'bonus': hooks.toast(`Early wave bonus +${e.n} gold`); sfx('coin'); break;
+        case 'bonus': hooks.toast(`${e.label || 'Early wave bonus'} +${e.n} gold`); sfx('coin'); break;
         case 'wave': this.banner = { s: e.boss ? 'BOSS WAVE' : 'WAVE ' + (e.n + 1), t: 0, boss: e.boss }; sfx(e.boss ? 'bosshorn' : 'wave'); hooks.wave(e); break;
         case 'reinforce': this.puff(e.x, e.y, 18, '#cfe4ff', { sp: 100, add: true }); sfx('reinforce'); break;
         case 'horn': this.flash = 0.4; this.flashCol = '#ffe9a0'; sfx('bosshorn'); break;
@@ -333,10 +335,10 @@ export class Renderer {
   }
   drawSoldier(g, s) {
     // attack motion: a quick lunge toward the enemy; the hero also swaps to his sword-slash frame for the swing
-    const sw = s.swingT > 0 ? Math.min(1, s.swingT / 0.32) : 0, atk = s.hero && sw > 0 && ok(IMG.u_hero_atk);
-    const id = atk ? 'u_hero_atk' : s.sprite, im = IMG[id]; if (!ok(im)) return;
-    const h = (s.hero ? 58 : 40) * (atk ? 0.84 : 1), w = h * im.width / im.height, hop = s.target && !sw ? Math.abs(Math.sin(this.t * 9 + s.uid)) * 3 : 0;
-    const lunge = sw ? Math.sin(sw * Math.PI) * (s.hero ? 9 : 5) : 0;
+    const sw = s.swingT > 0 ? Math.min(1, s.swingT / 0.32) : 0, atk = s.hero && sw > 0 && ok(IMG[s.ht.atk]);
+    const id = atk ? s.ht.atk : s.sprite, im = IMG[id]; if (!ok(im)) return;
+    const h = (s.hero ? (s.ht.range ? 62 : 58) : 40) * (atk && !s.ht.range ? 0.84 : atk && s.ht.fx === 'mage' ? 0.88 : 1), w = h * im.width / im.height, hop = s.target && !sw ? Math.abs(Math.sin(this.t * 9 + s.uid)) * 3 : 0;
+    const lunge = sw ? Math.sin(sw * Math.PI) * (s.hero ? (s.ht.range ? 2 : 9) : 5) : 0;
     g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(s.x, s.y, s.hero ? 16 : 11, s.hero ? 6 : 4.5, 0, 0, 7); g.fill();
     if (s.hero) { g.strokeStyle = `rgba(255,214,90,${0.7 + 0.25 * Math.sin(this.t * 4)})`; g.lineWidth = 2.5; g.beginPath(); g.ellipse(s.x, s.y, 21, 9, 0, 0, 7); g.stroke(); }
     g.save(); g.translate(s.x + s.face * lunge, s.y - hop); g.scale(s.face, 1); if (sw && !s.hero) g.rotate(Math.sin(sw * Math.PI) * 0.22);

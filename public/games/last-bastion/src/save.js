@@ -1,5 +1,6 @@
 // Save data + permanent upgrades (bought with campaign stars; refundable at any time).
 import { LEVELS, V1_LEVEL_MAP } from './data/levels.js';
+import { ACHIEVEMENTS, HEROES } from './data/extras.js';
 const KEY = 'last_bastion_save_v1', OLD_KEY = 'emberhold_save_v1'; // OLD_KEY: pre-rename saves are picked up once
 
 // Each track has 4 ranks costing 1, 2, 3, 4 stars (8 tracks x 10 = 80 = every star in the game). vals = cumulative bonus per rank.
@@ -10,13 +11,13 @@ export const UPGRADES = [
   { id: 'range', detail: "Every tower reaches further: attack range, the Sun Shrine's aura, and how far from a barracks you may plant its rally flag. A small number, but it applies to everything you build.", name: 'Spyglass', icon: '🔭', desc: 'Range of every tower', vals: [0.03, 0.06, 0.1, 0.14], fmt: (v) => `+${Math.round(v * 100)}%`, apply: (m, v) => { m.range += v; } },
   { id: 'soldier', detail: 'More health for barracks soldiers (all ranks and both masteries) and for your Commander, so they hold the road longer. It does not change the Militia spell (see Sorcery).', name: 'Garrison', icon: '🛡️', desc: 'Soldier and hero health', vals: [0.15, 0.3, 0.5, 0.75], fmt: (v) => `+${Math.round(v * 100)}%`, apply: (m, v) => { m.soldier += v; m.hero += v; } },
   { id: 'gold', detail: 'You start every level with more gold, and every monster pays a slightly larger bounty (40% of the listed bonus). More towers on the first wave, and it keeps paying all level.', name: 'Treasury', icon: '<i class="coin"></i>', desc: 'Starting gold and bounties', vals: [0.08, 0.16, 0.25, 0.35], fmt: (v) => `+${Math.round(v * 100)}%`, apply: (m, v) => { m.gold += v; m.bounty += v * 0.4; } },
-  { id: 'lives', detail: 'Extra lives in Normal and Endless. Star ratings are based on the share of lives you keep, so the thresholds scale with it. Heroic mode always has exactly 5 lives and ignores this upgrade.', name: 'Ramparts', icon: '❤️', desc: 'Extra lives', vals: [2, 4, 7, 10], fmt: (v) => `+${v}`, apply: (m, v) => { m.lives += v; } },
+  { id: 'lives', detail: 'Extra lives in Normal and Endless. Star ratings are based on the share of lives you keep, so the thresholds scale with it. Hard Mode always has exactly 10 lives and ignores this upgrade.', name: 'Ramparts', icon: '❤️', desc: 'Extra lives', vals: [2, 4, 7, 10], fmt: (v) => `+${v}`, apply: (m, v) => { m.lives += v; } },
   { id: 'spell', detail: 'Stronger spells: Meteor deals more damage and Militia have more health by the listed amount. Every spell also recharges faster (cooldowns shrink by 30% of the listed bonus; for example +50% power means 15% shorter cooldowns).', name: 'Sorcery', icon: '☄️', desc: 'Spell power, shorter cooldowns', vals: [0.15, 0.3, 0.5, 0.75], fmt: (v) => `+${Math.round(v * 100)}%`, apply: (m, v) => { m.spell += v; m.cd += v * 0.3; } },
 ];
 export const RANK_COST = [1, 2, 3, 4];
 export const MAX_RANK = 4;
 
-const fresh = () => ({ v: 2, levels: {}, up: {}, seen: [], endless: {}, settings: { sfx: true, music: true, speed: 1 }, tut: {} });
+const fresh = () => ({ v: 2, levels: {}, up: {}, seen: [], endless: {}, settings: { sfx: true, music: true, speed: 1 }, tut: {}, life: {}, ach: {}, daily: { last: '', streak: 0, best: {} }, hero: 'knight' });
 export let save = fresh();
 export function loadSave() {
   try { const s = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY) || 'null'); if (s && s.v === 1) { // v1 had 12 levels: remap ids onto the 20-level campaign
@@ -50,6 +51,31 @@ export function recordResult(id, mode, stars, score) {
   if (mode === 'endless') save.endless[id] = Math.max(save.endless[id] || 0, score);
   persist(); return totalStars() - before;
 }
+
+// ---- lifetime counters, achievements, heroes, daily challenge
+export function addLife(d) { const l = save.life; for (const k in d) { if (k.startsWith('best')) l[k] = Math.max(l[k] || 0, d[k]); else l[k] = (l[k] || 0) + d[k]; } persist(); }
+// Returns the achievements that were just earned (and records them).
+export function checkAchievements() { const out = []; for (const a of ACHIEVEMENTS) { if (save.ach[a.id]) continue; let done = false; try { done = a.test(save, save.life)[0]; } catch (e) { done = false; } if (done) { save.ach[a.id] = Date.now(); out.push(a); } } if (out.length) persist(); return out; }
+export const achCount = () => Object.keys(save.ach).length;
+export const heroUnlocked = (id) => !HEROES[id].unlock || !!save.ach[HEROES[id].unlock];
+export function currentHero() { return HEROES[save.hero] && heroUnlocked(save.hero) ? save.hero : 'knight'; }
+export function setHero(id) { if (HEROES[id] && heroUnlocked(id)) { save.hero = id; persist(); return true; } return false; }
+export function dateKey(d = new Date()) { return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; }
+// Streak counts consecutive calendar days with at least one finished daily run.
+export function recordDaily(key, score, won) {
+  const dly = save.daily; const firstToday = dly.last !== key;
+  if (firstToday) { const y = new Date(); y.setDate(y.getDate() - 1); dly.streak = dly.last === dateKey(y) ? dly.streak + 1 : 1; dly.last = key; }
+  const prev = dly.best[key] || 0; if (score > prev) dly.best[key] = score;
+  for (const k of Object.keys(dly.best)) if (k < key && Object.keys(dly.best).length > 14) delete dly.best[k];
+  addLife({ dailies: firstToday ? 1 : 0, dailyWins: won && !dly.won?.[key] ? 1 : 0, bestStreak: dly.streak });
+  if (won) { dly.won = { [key]: true }; }
+  persist(); return { firstToday, best: dly.best[key], improved: score > prev };
+}
+export function dailyStreakAlive() { const y = new Date(); y.setDate(y.getDate() - 1); return save.daily.last === dateKey() || save.daily.last === dateKey(y) ? save.daily.streak : 0; }
+export function profileName() { try { const p = JSON.parse(localStorage.getItem('imaginex_profile') || 'null'); return p && p.nickname ? String(p.nickname).trim().slice(0, 16) : ''; } catch (e) { return ''; } }
+export const dailyBoardId = (key) => 'last-bastion-daily-' + key;
+export function postDaily(key, score) { const n = profileName(); if (!n || !(score > 0)) return Promise.resolve(false); return fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: n, gameId: dailyBoardId(key), score: Math.round(score) }) }).then((r) => r.ok).catch(() => false); }
+export function fetchDaily(key) { return fetch('/api/leaderboard?gameId=' + dailyBoardId(key)).then((r) => (r.ok ? r.json() : [])).then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => null); }
 
 // ImagineX console leaderboard contract (the console stamps the profile nickname).
 export function postScore(score) { try { window.parent && window.parent.postMessage({ type: 'imaginex-score', gameId: 'last-bastion', score: Math.round(score) }, '*'); } catch (e) { /* standalone */ } }

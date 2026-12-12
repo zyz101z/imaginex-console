@@ -158,8 +158,8 @@ export const SPEC_UNLOCK_LEVEL = 5; // masteries (tier 4) become available from 
 export const SELL_REFUND = 0.7;
 
 export const SPELLS = {
-  meteor: { name: 'Meteor', icon: '☄️', unlock: 0, cd: 28, desc: 'Call down a meteor: heavy damage in an area.', dmg: 190, radius: 80, delay: 0.7 },
-  reinforce: { name: 'Militia', icon: '🛡️', unlock: 1, cd: 22, desc: 'Two militia hold the road for 20 seconds.', n: 2, hp: 110, dmg: 9, life: 20 },
-  horn: { name: 'War Horn', icon: '📯', unlock: 5, cd: 45, desc: 'All towers attack 60% faster for 8 seconds.', haste: 0.6, t: 8 },
+  meteor: { name: 'Meteor', icon: '☄️', unlock: 0, cd: 45, desc: 'Call down a meteor: heavy damage in an area.', dmg: 150, radius: 72, delay: 0.7 },
+  reinforce: { name: 'Militia', icon: '🛡️', unlock: 1, cd: 38, desc: 'Two militia hold the road for 18 seconds.', n: 2, hp: 100, dmg: 8, life: 18 },
+  horn: { name: 'War Horn', icon: '📯', unlock: 5, cd: 60, desc: 'All towers attack 50% faster for 8 seconds.', haste: 0.5, t: 8 },
 };
 export const SPELL_ORDER = ['meteor', 'reinforce', 'horn'];

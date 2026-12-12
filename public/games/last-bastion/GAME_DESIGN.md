@@ -79,6 +79,38 @@ User supplies tracks: drop mp3s in `music/` and list them in `music/tracks.json`
   All of it only matters once the game is published.
 - All 20 levels re-tuned by `tune.mjs`; Bogwater (id 4) and Twin Calderas (id 13) nudged by hand.
 
+## Pass 4 (2026-12-10/11): bug review + difficulty rework + Hard Mode
+- **Bugs fixed:** a spell aimed near the Commander moved him instead of casting; popups were rebuilt on every gold change
+  (clicks got swallowed) — now only when affordability changes (`popupSig`); the ✕ on level cards was covered by a sibling
+  (z-index); freeze tint stuck after other stuns; intro/tutorial timers were frame-rate based; stale `enemy.blocker` links
+  (found by `test/fuzz.test.mjs`, a random-action fuzz over every level and mode).
+- **Why the old balance was trivially easy:** it was tuned against a bot with no hero, no spells and no star upgrades.
+- **What did NOT work as a difficulty dial:** a flat health multiplier. Outcomes are bistable (survive the opening and the
+  economy snowballs), so a flat multiplier makes openings impossible while late waves stay easy.
+- **What the dials are now** (levels.js): `hpMul` = opening toughness, tuned so a plain tower build gets through the first
+  5 waves; `ramp` = extra health along a cubic curve to the final wave (`lateFactor`), tuned on the PLAYER bot (hero + spells +
+  expected star upgrades); `bossMul` = boss fight length (bosses take only sqrt of the ramp; boss escorts are lighter).
+  Monster melee scales with monster toughness (`meleeMul`); spells scale with campaign progress (`spellScale`), not with tuning.
+- Hero, Meteor, Militia and War Horn were nerfed (they made towers irrelevant early).
+- `node test/tune.mjs tune` walks UP from easy and stops at the first setting that costs lives; `test/tune.fine.mjs` does a grid
+  on swingy levels and tunes bosses. Several levels still have a cliff (e.g. Obsidian Fork: ramp 5.9 flawless, 7.5 total loss),
+  so expect to adjust from real play.
+- **Hard Mode** (was "Heroic"; internal id still `heroic`): HARD_HP 1.15, HARD_LIVES 10, shown on every level card.
+
+## Pass 5 (2026-12-11): three replay systems (user: "top 3 ways to make it more fun for people who come back")
+All data lives in `src/data/extras.js`.
+1. **Daily Challenge** — `dailySetup(YYYYMMDD)` picks a map + 2 rules (`DAILY_RULES`), same for everyone: no star upgrades, hero
+   level 5, every tower, fixed seed, 15 waves from the open-ended generator (`mode: 'daily'`, growth `DAILY_GROWTH` 1.105/wave),
+   boon draft every 3 waves. Score = `World.dailyScore()` (win + speed bonus + lives + kills + gold). Board id
+   `last-bastion-daily-YYYYMMDD` (route.ts `DAILY_ID`), posted straight to /api/leaderboard with the console nickname.
+   Streak in `save.daily`. Entry point: the world-map sidebar.
+2. **Boons** — `BOONS`: pick 1 of 3 every 3 waves in Endless and Daily (`World.draft` / `takeBoon`); the UI pauses for the pick.
+   New mods: haste, crit, execute, interest. Campaign and Hard Mode have no boons (their balance is tuned without them).
+3. **Medals + heroes** — 20 `ACHIEVEMENTS` over the save + lifetime counters (`save.life`), checked at level end. Two medals unlock
+   heroes: Marksman (12 stars) → Wren the ranger; Scholar of War (beat level 12) → Ilsa the battle mage. Ranged heroes shoot
+   (flyers too) and never block (`stepRangedHero`). Hero is chosen on the world map.
+Also: in Endless/Daily a boss that leaks costs 10 lives, not 20. `test/browser.meta.mjs` covers all of this with real clicks.
+
 ## Ideas not built yet
 per-level special rules · hero unit · more maps per biome · daily challenge seed ·
 tower-specific kill counters · achievements · separate endless leaderboards per map (currently one board, long maps score highest).

@@ -16,3 +16,8 @@ Handy URL params: ?level=N (0-19) &mode=normal|heroic|endless jumps straight int
 `window.__eh` exposes the live world, save and startLevel for scripted checks.
 Headless Chrome on WSL has no emoji font, so emoji show as boxes in screenshots only.
     ... node test/browser.masteries.mjs out.png 12   # every mastery built on level index 12 + a 7 s live effects soak (fails on any page error)
+    ... node test/browser.meta.mjs out/        # 20 checks: map sidebar, Daily Challenge, boon draft, hero picker, medals
+
+More pure-logic tools:
+    node test/fuzz.test.mjs [runs]   # random actions on every level in normal / hard / endless / daily; fails on exceptions, NaN, runaway counts
+    node test/tune.fine.mjs          # grid search for swingy levels + boss health (add `write` to save)
