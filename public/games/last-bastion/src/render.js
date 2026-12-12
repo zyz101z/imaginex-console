@@ -134,6 +134,7 @@ export class Renderer {
     for (let i = 0; i < ev.length; i++) {
       const e = ev[i];
       switch (e.k) {
+        case 'vet': { const c = ['#e09a5a', '#e6edf5', '#ffd84a'][e.rank - 1]; this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 54, t: 0, max: 0.6, col: c }); this.puff(e.x, e.y - 50, 12, c, { sp: 100, up: 50, add: true }); this.text(e.x, e.y - 70, ['Bronze', 'Silver', 'Gold'][e.rank - 1] + ' veteran!', c, 17); sfx('star'); break; }
         case 'build': this.puff(e.x, e.y, 16, '#d8c7a0', { sp: 90, size: 7, life: 0.6 }); sfx('build'); break;
         case 'upgrade': this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 60, t: 0, max: 0.5, col: e.spec ? '#ffd86b' : '#9fe7ff' }); this.puff(e.x, e.y - 40, 14, e.spec ? '#ffd86b' : '#bfefff', { sp: 110, up: 40, add: true }); sfx(e.spec ? 'spec' : 'upgrade'); break;
         case 'sell': this.puff(e.x, e.y - 20, 12, '#ffd24a', { sp: 120, up: 60, grav: 300 }); sfx('coin'); break;
@@ -329,6 +330,7 @@ export class Renderer {
       if (t.id === 'shrine' && ((this.t + t.x * 0.013) % 2.6) < this.fdt) this.fx.push({ k: 'ring', x: t.x, y: t.y, r: world.range(t), t: 0, max: 1.1, col: 'rgba(255,225,140,0.9)' }); }
     // rank pips
     for (let k = 0; k <= Math.min(2, lvl); k++) { g.fillStyle = '#2a1a08'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 4.6, 0, 7); g.fill(); g.fillStyle = t.spec >= 0 ? '#ff9a3c' : '#ffd84a'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 3.2, 0, 7); g.fill(); }
+    if (t.vet > 0) { const vx = t.x - 27, vc = ['#e09a5a', '#e6edf5', '#ffd84a'][t.vet - 1]; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [lw, col] of [[5, '#2a1a08'], [2.4, vc]]) { g.lineWidth = lw; g.strokeStyle = col; for (let k = 0; k < t.vet; k++) { const vy = by + 5 - k * 6; g.beginPath(); g.moveTo(vx - 6, vy); g.lineTo(vx, vy - 5); g.lineTo(vx + 6, vy); g.stroke(); } } g.lineCap = 'butt'; g.lineJoin = 'miter'; }
     if (t.spec >= 0) { g.font = '16px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffe58a'; g.strokeStyle = '#3a2208'; g.lineWidth = 3; g.strokeText('★', t.x + 24, by + 6); g.fillText('★', t.x + 24, by + 6); }
     if (t.disabledT > 0) { g.font = '26px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('⛓', t.x, by - h * 0.5); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(t.x - 20, by - h - 8, 40, 5); g.fillStyle = '#ff8a5a'; g.fillRect(t.x - 20, by - h - 8, 40 * Math.min(1, t.disabledT / 5), 5); }
     if (t.def.kind === 'barracks' && t.respawn.length) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(t.x - 18, by - h - 6, 36, 4); g.fillStyle = '#7fc4ff'; g.fillRect(t.x - 18, by - h - 6, 36 * (1 - Math.min(1, t.respawn[0] / t.s.respawn)), 4); }

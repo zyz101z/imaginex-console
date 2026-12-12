@@ -111,6 +111,23 @@ All data lives in `src/data/extras.js`.
    (flyers too) and never block (`stepRangedHero`). Hero is chosen on the world map.
 Also: in Endless/Daily a boss that leaks costs 10 lives, not 20. `test/browser.meta.mjs` covers all of this with real clicks.
 
+## Pass 6 (2026-12-11): first human feedback — "the first boss fight seems really hard"
+Cause: bosses were tuned against the keen bot (star upgrades spent, Meteor saved for the boss, Militia, hero repositioned);
+anyone playing more casually watched the boss walk through for an instant loss. Now `test/tune.boss.mjs` tunes every boss
+level against a CASUAL profile (hero left in place, no Militia, half the star upgrades). Warlord's Crossing was eased further
+by hand (ramp 1.0, bossMul 0.3) so even a no-spells player wins it; Glacier Stair and Obsidian Fork ramps cut 20%. Boss enrage
+speed 1.7x -> 1.35x. Boss intro cards now warn that a boss reaching the gate ends the battle.
+LESSON: tune against the casual profile, not the keen one; the keen bot is a ceiling, not a typical player.
+
+## Pass 7 (2026-12-12): veteran towers + in-game leaderboards (user picked these two from six suggestions)
+- **Veteran towers**: a tower ranks up at 10 / 30 / 70 kills (Bronze / Silver / Gold), +4% damage per rank (`VET_KILLS`, `VET_BONUS` in sim.js; applied in `dmgOf` and to barracks soldiers). Rank survives upgrades and masteries, is lost on sell. `vet` event -> ring + floating text + chime; chevrons drawn left of the rank pips; popup line shows rank, bonus and next threshold. Hero and spell kills never rank anything. Shrines never rank (no kills).
+- Balance effect measured with tune.mjs (bonus on vs off): keen player +0 to 3 lives on most levels; the lazy profile gains more on late levels (e.g. L12 7 -> 15 lives, L18 8 -> 16). No level retuned for it.
+- **Leaderboards screen**: map sidebar button -> modal with today's Daily top 10 and the all-time Endless top 10 (`fetchBoard` in save.js; own row appended if outside the top 10). Shows "unavailable" when there is no API (local static server).
+- Not done: splitting the Endless board per map (needs new board ids in the console's leaderboard route).
+- Tests: sim 529, browser.meta 23.
+
+- **First boss, second playtest (2026-12-12): "a tad too easy"** at ramp 1.0 / bossMul 0.3 (the too-hard original was 1.59 / 0.44). Then ramp 1.2 / bossMul 0.35 (73% of the original boss health); the user then asked for 90% -> ramp 1.2 / bossMul 0.43 (2,177 health vs 2,417 original), shipped. `test/probe.boss1.mjs` shows four player profiles on a (ramp, bossMul) grid; note the cliff: a boss that survives to the gate is an instant loss, so bossMul has a sharp edge near 0.36-0.38 for a no-spells player.
+
 ## Ideas not built yet
 per-level special rules · hero unit · more maps per biome · daily challenge seed ·
-tower-specific kill counters · achievements · separate endless leaderboards per map (currently one board, long maps score highest).
+separate endless leaderboards per map (currently one board, long maps score highest).

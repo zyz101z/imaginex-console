@@ -73,6 +73,8 @@
   .boon { padding: 18px 14px; cursor: pointer; color: var(--parch); font-family: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform .1s; } .boon:hover { transform: translateY(-4px); outline-color: #fff; }
   .boon .bi { font-size: 54px; } .boon b { font-family: Georgia, serif; font-size: 21px; color: var(--gold); } .boon span { font-size: 14.5px; line-height: 1.35; }
   #boons { position: absolute; left: 14px; top: 58px; display: flex; gap: 3px; font-size: 19px; pointer-events: auto; flex-wrap: wrap; max-width: 420px; } #boons span { background: rgba(20,12,5,.75); border: 1px solid var(--gold2); border-radius: 8px; padding: 0 4px; line-height: 28px; } #boons .rule { border-color: #c0503a; }
+  .lbgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .lb > b { display: block; font-size: 19px; color: var(--gold); } .lb small { display: block; opacity: .8; font-size: 12px; } .lb .dboard { min-height: 250px; width: auto; font-size: 15px; } .lb .dboard p { text-align: center; opacity: .8; margin: 100px 0 0; display: block; }
+  .vet { margin-top: 3px; font-size: 12px; opacity: .75; } .vet.v1 { color: #e09a5a; opacity: 1; } .vet.v2 { color: #e6edf5; opacity: 1; } .vet.v3 { color: #ffd84a; opacity: 1; }
   .dboard { margin: 8px auto; width: 340px; font-size: 14px; text-align: left; padding: 8px 12px; border-radius: 10px; background: rgba(10,6,3,.5); } .dboard b { display: block; text-align: center; color: var(--gold); margin-bottom: 4px; } .dboard div { display: grid; grid-template-columns: 28px 1fr auto; gap: 6px; padding: 1px 0; } .dboard .me { color: #8dff8a; font-weight: 900; }
   /* cards / modals */
   #modal { position: absolute; inset: 0; display: none; background: rgba(8,5,2,.72); z-index: 30; } #modal.on { display: grid; place-items: center; }
@@ -183,6 +185,6 @@
   <div id="toasts"></div>
   <div id="modal"></div>
 </div>
-<script type="module" src="src/main.js?v=9"></script>
+<script type="module" src="src/main.js?v=13"></script>
 </body>
 </html>

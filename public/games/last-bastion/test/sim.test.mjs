@@ -80,4 +80,12 @@ for (const id of TOWER_ORDER) {
 { ok(JSON.stringify(genWave(LEVELS[5], 7)) === JSON.stringify(genWave(LEVELS[5], 7)), 'waves deterministic'); }
 // bosses use their abilities
 { const w = new World(LEVELS[11], { unlock: 99 }); w.gold = 99999; for (let i = 0; i < w.plots.length; i++) w.build(i, 'archer'); w.state = 'run'; w.wave = 5; const b = w.spawn('lich', 0, 600); let dis = 0, n0 = w.enemies.length; for (let i = 0; i < 60 * 30; i++) { w.step(1 / 60); for (const e of w.events) if (e.k === 'disable') dis++; w.events.length = 0; } ok(dis > 0, 'lich disables towers: ' + dis); ok(w.stats.kills > 0 || w.enemies.length > n0, 'lich summons skeletons'); }
+// veteran towers: ranks at 10 / 30 / 70 kills, +4% damage each, announced once, lost on sell
+{ const w = new World(LEVELS[0], { unlock: 99 }); w.gold = 9999; w.build(4, 'archer'); w.state = 'run'; w.wave = 0; const t = w.plots[4].tower; const base = w.dmgOf(t, 100); let evs = 0;
+  const slay = (n) => { for (let i = 0; i < n; i++) { const e = w.spawn('goblin', 0, 100); w.src = t; w.damage(e, 1e6, 'true'); w.src = null; } for (const e of w.events) if (e.k === 'vet') evs++; w.events.length = 0; };
+  ok(t.vet === 0, 'new tower is a recruit'); slay(9); ok(t.vet === 0 && evs === 0, 'no rank at 9 kills'); slay(1); ok(t.vet === 1 && evs === 1, 'bronze at 10 kills');
+  ok(Math.abs(w.dmgOf(t, 100) / base - 1.04) < 1e-9, 'bronze = +4% damage'); slay(20); ok(t.vet === 2, 'silver at 30 kills'); slay(40); ok(t.vet === 3 && evs === 3, 'gold at 70 kills, three announcements');
+  ok(Math.abs(w.dmgOf(t, 100) / base - 1.12) < 1e-9, 'gold = +12% damage'); slay(200); ok(t.vet === 3 && evs === 3, 'rank caps at gold');
+  w.upgrade(4); ok(w.plots[4].tower.vet === 3, 'upgrade keeps the rank'); w.sell(4); w.build(4, 'archer'); ok(w.plots[4].tower.vet === 0 && w.plots[4].tower.kills === 0, 'selling loses the rank');
+  const e = w.spawn('goblin', 0, 100); w.src = w.heroShooter; w.damage(e, 1e6, 'true'); w.src = null; ok(!w.events.some((x) => x.k === 'vet') && w.heroShooter.vet === undefined, 'hero kills do not rank up'); }
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

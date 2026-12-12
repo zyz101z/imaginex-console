@@ -1,12 +1,12 @@
 // Last Bastion — boot, screens, HUD and input. The simulation lives in engine/sim.js, drawing in render.js.
-import { World, HARD_HP, HARD_LIVES } from './engine/sim.js';
+import { World, HARD_HP, HARD_LIVES, VET_KILLS, VET_BONUS, VET_NAMES } from './engine/sim.js';
 import { LEVELS, BIOMES } from './data/levels.js';
 import { TOWERS, TOWER_ORDER, SPELLS, SPELL_ORDER, SPEC_UNLOCK_LEVEL } from './data/towers.js';
 import { ENEMIES } from './data/enemies.js';
 import { Renderer, loadAssets, IMG } from './render.js';
 import { W, H, nearestOnPaths } from './engine/path.js';
 import { sfx, initAudio, unlockAudio, loadTracks, playMusic, setMusicOn, hasTrack, settings as aset } from './audio.js';
-import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily } from './save.js';
+import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily, fetchBoard, dailyBoardId } from './save.js';
 import { HEROES, HERO_ORDER, BOONS, DAILY_RULES, DAILY_WAVES, dailySetup, ACHIEVEMENTS } from './data/extras.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -72,8 +72,9 @@ function buildSide() {
       <div class="ds">${best ? `Your best today: <b>${best.toLocaleString()}</b>` : 'Not played today'} · 🔥 streak <b>${streak}</b>${played ? '' : streak ? ' (play to keep it)' : ''}</div>
       <button class="btn ${played ? 'dark' : ''}" id="b-daily" ${open ? '' : 'disabled'}>${open ? (played ? 'Play Again' : 'Play Today\'s Challenge') : 'Beat level 1 to unlock'}</button></div>
     <div class="sidecard panel herocard"><img src="sprites/${h.sprite}.png" alt=""><div><div class="sh">YOUR HERO · LV ${heroLevel()}</div><h3>${h.name}</h3><div class="ds">${h.title}</div><button class="btn dark small" id="b-hero">Change Hero</button></div></div>
-    <button class="btn dark" id="b-ach">🏅 Medals ${achCount()} / ${ACHIEVEMENTS.length}</button>`;
-  if (open) click($('#b-daily'), () => startLevel(d.level, 'daily', d)); click($('#b-hero'), heroPicker); click($('#b-ach'), medals);
+    <button class="btn dark" id="b-ach">🏅 Medals ${achCount()} / ${ACHIEVEMENTS.length}</button>
+    <button class="btn dark" id="b-lb">🏆 Leaderboards</button>`;
+  if (open) click($('#b-daily'), () => startLevel(d.level, 'daily', d)); click($('#b-hero'), heroPicker); click($('#b-ach'), medals); click($('#b-lb'), leaderboards);
 }
 function heroPicker() {
   const c = modal(`<button class="ico x">✕</button><h2>Choose Your Hero</h2><div class="herogrid">${HERO_ORDER.map((id) => { const h = HEROES[id], un = heroUnlocked(id), a = h.unlock && ACHIEVEMENTS.find((x) => x.id === h.unlock);
@@ -81,6 +82,21 @@ function heroPicker() {
     <p style="font-size:13px;opacity:.8">Every hero grows with your stars (level ${heroLevel()} now). You can switch between levels at any time.</p>`);
   c.style.width = '900px'; click(c.querySelector('.x'), closeModal);
   c.querySelectorAll('.heropick:not(.locked) .btn').forEach((b) => click(b, () => { setHero(b.closest('.heropick').dataset.id); closeModal(); buildSide(); }));
+}
+function boardHtml(rows, empty, n = 10) {
+  if (!rows) return '<p>Leaderboard unavailable right now.</p>'; if (!rows.length) return `<p>${empty}</p>`;
+  const me = profileName(), at = rows.findIndex((r) => r.nickname === me), row = (r, i) => `<div class="${r.nickname === me ? 'me' : ''}"><span>${i + 1}.</span><span>${String(r.nickname).replace(/[<>&]/g, '')}</span><span>${Number(r.score).toLocaleString()}</span></div>`;
+  return rows.slice(0, n).map(row).join('') + (at >= n ? '<div><span></span><span>…</span><span></span></div>' + row(rows[at], at) : '');
+}
+function leaderboards() {
+  const d = todaysDaily(), me = profileName(), mine = save.daily.best[d.key];
+  const c = modal(`<button class="ico x">✕</button><h2>Leaderboards</h2><div class="lbgrid">
+    <div class="lb"><b>📅 Today's Daily Challenge</b><small>${LEVELS[d.level].name} · resets at midnight</small><div class="dboard" id="lb-daily"><p>Loading…</p></div><small>${mine ? `Your best today: ${mine.toLocaleString()}` : 'You have not played today'}</small></div>
+    <div class="lb"><b>♾️ Endless — all time</b><small>Score = waves survived × 100 + monsters slain</small><div class="dboard" id="lb-endless"><p>Loading…</p></div><small>${save.life.bestEndlessWave ? `Your furthest wave: ${save.life.bestEndlessWave}` : 'Clear a level to unlock its Endless mode'}</small></div></div>
+    <p class="ds">${me ? `You appear on the boards as <b>${me.replace(/[<>&]/g, '')}</b>.` : 'Set a nickname on the ImagineX console to post your scores.'}</p>`);
+  c.style.width = '860px'; click(c.querySelector('.x'), closeModal);
+  const fill = (sel, id, empty) => fetchBoard(id).then((rows) => { const box = c.querySelector(sel); if (box && box.isConnected) box.innerHTML = boardHtml(rows, empty); });
+  fill('#lb-daily', dailyBoardId(d.key), 'No scores yet today. Be the first!'); fill('#lb-endless', 'last-bastion', 'No scores yet. Be the first!');
 }
 function medals() {
   const c = modal(`<button class="ico x">✕</button><h2>Medals ${achCount()} / ${ACHIEVEMENTS.length}</h2><div class="achgrid">${ACHIEVEMENTS.map((a) => { const got = !!save.ach[a.id]; let pr = ''; try { pr = a.test(save, save.life)[1]; } catch (e) { pr = ''; }
@@ -146,7 +162,7 @@ function buildBestiary(tab) {
 }
 function howTo() {
   const c = modal(`<button class="ico x">✕</button><h2>How to Play</h2><p style="text-align:left;font-size:15px">
-  <b>Build</b> — tap a stone build site beside the road and pick a tower. Tap a tower to upgrade it, change its target, or sell it. Barracks can move their rally flag anywhere on the road inside their circle.<br>
+  <b>Build</b> — tap a stone build site beside the road and pick a tower. Tap a tower to upgrade it, change its target, or sell it. Barracks can move their rally flag anywhere on the road inside their circle. Towers earn veteran ranks from kills (10, 30 and 70), each worth +4% damage, and lose them when sold.<br>
   <b>Commander</b> — your hero fights on the road and cleaves through groups. Tap his portrait (or him), then the road, to send him where the line is breaking. He grows stronger as you earn stars.<br>
   <b>Know your enemy</b> — tap any monster to see its health, armor and weakness.<br>
   <b>Waves</b> — monsters march from the cave to your gate. Each one that gets through costs lives. Call the next wave early for bonus gold.<br>
@@ -273,7 +289,7 @@ function updateHud(force, dt = 1 / 60) {
   for (const t of world.seen) if (!save.seen.includes(t) && !ENEMIES[t].hidden) { save.seen.push(t); introQ.push(t); persist(); }
   const ic = $('#intro');
   if (introT > 0) { introT -= dt; if (introT <= 0) ic.classList.remove('on'); }
-  else if (introQ.length) { const d = ENEMIES[introQ.shift()]; ic.querySelector('img').src = `sprites/${d.sprite}.png`; ic.querySelector('small').textContent = d.boss ? 'BOSS' : 'NEW ENEMY'; ic.querySelector('h3').textContent = d.name; ic.querySelector('.tip').textContent = d.tip; ic.classList.add('on'); introT = 6; }
+  else if (introQ.length) { const d = ENEMIES[introQ.shift()]; ic.querySelector('img').src = `sprites/${d.sprite}.png`; ic.querySelector('small').textContent = d.boss ? 'BOSS' : 'NEW ENEMY'; ic.querySelector('h3').textContent = d.name; ic.querySelector('.tip').textContent = d.tip + (d.boss && !world.gen ? ' If a boss reaches the gate, the battle is lost.' : ''); ic.classList.add('on'); introT = d.boss ? 9 : 6; }
   // tutorial
   if (tut) {
     const h = $('#hint'); tut.t += dt; let txt = '', x = 0, y = 0;
@@ -327,7 +343,7 @@ function refreshPopup() {
   } else {
     const t = plot.tower, d = t.def, s = t.s, lvl = t.spec >= 0 ? 4 : t.lvl + 1, next = t.spec < 0 && t.lvl < 2 ? d.tiers[t.lvl + 1] : null, cost = world.upgradeCost(t);
     ui.rangeAt = { x: t.x, y: t.y, r: world.range(t) };
-    const info = el('div', 'info', `<h3>${t.spec >= 0 ? s.name : d.name}<small>${t.spec >= 0 ? '★ Mastery' : 'Rank ' + lvl}${t.dmgBuff > 1 ? ' · ☀ +' + pct(t.dmgBuff - 1) : ''}</small></h3>${t.spec >= 0 ? s.desc : d.role}${statHtml(d, s, next)}${d.kind !== 'support' ? `<div style="opacity:.7;margin-top:4px;font-size:12px">⚔ ${t.kills} kills · ${Math.round(t.dmgDone).toLocaleString()} damage dealt</div>` : ''}`); info.style.marginTop = '0';
+    const info = el('div', 'info', `<h3>${t.spec >= 0 ? s.name : d.name}<small>${t.spec >= 0 ? '★ Mastery' : 'Rank ' + lvl}${t.dmgBuff > 1 ? ' · ☀ +' + pct(t.dmgBuff - 1) : ''}</small></h3>${t.spec >= 0 ? s.desc : d.role}${statHtml(d, s, next)}${d.kind !== 'support' ? `<div style="opacity:.7;margin-top:4px;font-size:12px">⚔ ${t.kills} kills · ${Math.round(t.dmgDone).toLocaleString()} damage dealt</div><div class="vet v${t.vet}">${t.vet ? `🎖 ${VET_NAMES[t.vet]} veteran · +${Math.round(VET_BONUS * t.vet * 100)}% damage` : '🎖 Recruit'}${t.vet < VET_KILLS.length ? ` · next rank at ${VET_KILLS[t.vet]} kills` : ''}</div>` : ''}`); info.style.marginTop = '0';
     pop.appendChild(info);
     if (t.spec < 0 && t.lvl >= 2) {
       if (world.canSpec()) {

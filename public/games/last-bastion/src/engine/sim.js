@@ -13,6 +13,8 @@ export const HARD_LIVES = 10;
 const tmp = { x: 0, y: 0, dx: 0, dy: 0 };
 let UID = 1;
 
+// Veteran ranks: a tower earns a rank at each kill count, each rank adds VET_BONUS damage. Lost when the tower is sold.
+export const VET_KILLS = [10, 30, 70], VET_BONUS = 0.04, VET_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
 export class World {
   constructor(level, opts = {}) {
     this.level = level;
@@ -58,7 +60,7 @@ export class World {
     if (!plot || plot.tower || !def || !this.canBuild(id) || this.gold < def.cost || this.state === 'won' || this.state === 'lost') return false;
     this.gold -= def.cost; this.stats.spent += def.cost;
     const t = { uid: UID++, id, def, lvl: 0, spec: -1, x: plot.x, y: plot.y, plot: pi, cd: 0.3, aim: 0, target: null, invested: def.cost, mode: 'first',
-      dmgBuff: 1, haste: 0, tithe: 0, disabledT: 0, ramp: 1, rampUid: 0, soldiers: [], respawn: [], recoil: 0, s: null, rally: null, kills: 0, dmgDone: 0 };
+      dmgBuff: 1, haste: 0, tithe: 0, disabledT: 0, ramp: 1, rampUid: 0, soldiers: [], respawn: [], recoil: 0, s: null, rally: null, kills: 0, dmgDone: 0, vet: 0 };
     t.s = this.towerStats(t);
     plot.tower = t; this.towers.push(t);
     if (def.kind === 'barracks') this.setupBarracks(t, true);
@@ -187,7 +189,7 @@ export class World {
           s.atk -= dt;
           if (s.atk <= 0) { s.atk = 1; s.swingT = 0.32; this.src = s.owner; const k0 = this.stats.kills;
             if (s.hero) { for (const o of this.enemies) if (!o.dead && o !== tg && !o.def.flying && Math.hypot(o.x - tg.x, o.y - tg.y) < 38) this.damage(o, s.dmg * 0.4 * (1 + this.mods.phys), 'phys'); this.ev({ k: 'cleave', x: tg.x, y: tg.y, face: s.face }); }
-            this.damage(tg, s.dmg * (1 + this.mods.phys), 'phys'); this.src = null; if (s.hero) this.heroStats.kills += this.stats.kills - k0; this.ev({ k: 'clang', x: (s.x + tg.x) / 2, y: (s.y + tg.y) / 2 }); }
+            this.damage(tg, s.dmg * (1 + this.mods.phys) * (s.owner && s.owner.vet ? 1 + VET_BONUS * s.owner.vet : 1), 'phys'); this.src = null; if (s.hero) this.heroStats.kills += this.stats.kills - k0; this.ev({ k: 'clang', x: (s.x + tg.x) / 2, y: (s.y + tg.y) / 2 }); }
           if (s.selfHeal) s.hp = Math.min(s.maxhp, s.hp + s.selfHeal * dt);
         }
       } else {
@@ -281,7 +283,7 @@ export class World {
   applyStun(e, t) { if (e.def.boss) t *= 0.3; e.stunT = Math.max(e.stunT, t); }
   kill(e) {
     if (e.dead) return; e.dead = true;
-    if (this.src) this.src.kills++;
+    if (this.src) { const k = this.src; k.kills++; if (k.vet < VET_KILLS.length && k.kills >= VET_KILLS[k.vet]) { k.vet++; this.ev({ k: 'vet', x: k.x, y: k.y, rank: k.vet }); } }
     if (e.blocker && e.blocker.target === e) e.blocker.target = null;
     for (const sol of this.soldiers) if (sol.target === e) sol.target = null;
     e.blocker = null;
@@ -355,7 +357,7 @@ export class World {
         else { e.atk -= dt; if (e.atk <= 0) { e.atk = 1; b.hp -= def.melee * (1 - b.armor) * this.meleeMul(); b.hitT = 0.12; } continue; }
       }
       let sp = def.speed * this.rules.speed * (1 - (e.slowT > 0 ? e.slow : 0));
-      if (e.hasteT > 0) sp *= 1.4; if (e.enraged) sp *= 1.7;
+      if (e.hasteT > 0) sp *= 1.4; if (e.enraged) sp *= 1.35;
       e.dist += sp * dt;
       const path = this.paths[e.path];
       if (e.dist >= path.total) {
@@ -386,7 +388,7 @@ export class World {
     }
     return best;
   }
-  dmgOf(t, base) { const d = t.def.dtype; return base * t.dmgBuff * (1 + (d === 'phys' ? this.mods.phys : d === 'magic' ? this.mods.magic : this.mods.dot)); }
+  dmgOf(t, base) { const d = t.def.dtype; return base * t.dmgBuff * (1 + VET_BONUS * (t.vet || 0)) * (1 + (d === 'phys' ? this.mods.phys : d === 'magic' ? this.mods.magic : this.mods.dot)); }
   stepTowers(dt) {
     const horn = this.hornT > 0 ? SPELLS.horn.haste : 0;
     for (const t of this.towers) {

@@ -20,6 +20,18 @@ ok(await page.evaluate(() => !document.querySelector('#b-daily').disabled && doc
 // medals
 await page.click('#b-ach'); await wait(200); await shot('m2_medals');
 ok(await page.evaluate(() => document.querySelectorAll('.achgrid .ach').length === 20), 'medals list has 20 entries'); await page.click('#modal .x'); await wait(100);
+// leaderboards (the static test server has no API, so both boards must fall back to the 'unavailable' line)
+await page.click('#b-lb'); await wait(700); await shot('m2b_leaderboards');
+ok(await page.evaluate(() => document.querySelectorAll('#modal .lb').length === 2 && /unavailable/.test(document.querySelector('#lb-daily').textContent) && /unavailable/.test(document.querySelector('#lb-endless').textContent)), 'leaderboard screen shows both boards and survives a missing server');
+await page.click('#modal .x'); await wait(100);
+// veteran rank shows in the tower popup and on the map
+await page.evaluate(() => window.__eh.startLevel(0, 'normal')); await wait(300);
+await page.evaluate(() => { const w = window.__eh.world; w.gold = 9999; w.build(4, 'archer'); w.build(5, 'cannon'); w.build(3, 'mage'); const k = [12, 35, 80]; [4, 5, 3].forEach((pi, n) => { const t = w.plots[pi].tower; for (let i = 0; i < k[n]; i++) { const e = w.spawn('goblin', 0, 100); w.src = t; w.damage(e, 1e6, 'true'); w.src = null; } }); });
+await wait(300); await shot('m2c_veterans');
+ok(await page.evaluate(() => { const w = window.__eh.world; return w.plots[4].tower.vet === 1 && w.plots[5].tower.vet === 2 && w.plots[3].tower.vet === 3; }), 'towers earn bronze, silver and gold in a live level');
+{ const pt = await page.evaluate(() => { const w = window.__eh.world, t = w.plots[3].tower, r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.left + t.x * r.width / 1280, y: r.top + (t.y - 20) * r.height / 720 }; }); await page.mouse.click(pt.x, pt.y); await wait(300); await shot('m2d_vet_popup'); }
+ok(await page.evaluate(() => /Gold veteran · \+12% damage/.test(document.querySelector('.vet')?.textContent || '')), 'tower popup shows the veteran rank and bonus');
+await page.evaluate(() => { window.__eh.show('title'); window.__eh.show('map'); }); await wait(200);
 // hero picker: ranger locked until the Marksman medal is recorded
 await page.click('#b-hero'); await wait(200);
 ok(await page.evaluate(() => document.querySelectorAll('.heropick').length === 3 && document.querySelectorAll('.heropick.locked').length === 2), 'two heroes start locked'); await page.click('#modal .x'); await wait(100);
