@@ -5,7 +5,7 @@ import { TOWERS, TOWER_ORDER, SPELLS, SPELL_ORDER, SPEC_UNLOCK_LEVEL } from './d
 import { ENEMIES } from './data/enemies.js';
 import { Renderer, loadAssets, IMG } from './render.js';
 import { W, H, nearestOnPaths } from './engine/path.js';
-import { sfx, initAudio, unlockAudio, loadTracks, playMusic, setMusicOn, hasTrack, settings as aset } from './audio.js';
+import { sfx, initAudio, unlockAudio, loadTracks, playMusic, setMusicOn, hasTrack, setAmbience, setSfxOn, duck } from './audio.js';
 import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily, fetchBoard, dailyBoardId } from './save.js';
 import { HEROES, HERO_ORDER, BOONS, DAILY_RULES, DAILY_WAVES, dailySetup, ACHIEVEMENTS } from './data/extras.js';
 
@@ -16,7 +16,11 @@ const STEP = 1 / 60;
 let scale = 1, world = null, levelId = 0, mode = 'normal', speed = 1, paused = false, ended = false, screen = 'load', prevScreen = 'title', acc = 0, last = 0;
 let lastExtra = null, draftOpen = false;
 let armed = null, rallyPlot = -1, popupPlot = -1, popupKind = null, sellArm = false, hudCache = {}, introQ = [], introT = 0, tut = null, pointer = { x: 0, y: 0, touch: false };
-const ui = { hoverPlot: -1, selPlot: -1, rangeAt: null, aim: null, canAfford: false, inspect: null };
+const ui = { hoverPlot: -1, selPlot: -1, rangeAt: null, aim: null, canAfford: false, inspect: null, arrows: true };
+// feel: slow motion / hit-stop timers (real seconds), the kill-streak chain, per-wave bookkeeping, the rolling gold counter
+let slowT = 0, freezeT = 0, realDt = 0, shownGold = 0, lastBeat = 0;
+let chain = { n: 0, t: 0, lv: 0 }, run = { bestStreak: 0, flawless: 0 }, ws = { wave: -9, lives: 0, cleared: true };
+const STREAKS = [5, 10, 20, 35, 50, 75, 100, 150];
 // node positions on the square world map (authored in a 900px space, shown 720px wide at x=280)
 const MAP_NODES = [[110, 300], [150, 480], [290, 520], [330, 330], [130, 680], [260, 745], [400, 655], [470, 765], [300, 165], [420, 215], [540, 135], [640, 205], [600, 335], [700, 405], [840, 345], [760, 255], [560, 645], [640, 765], [800, 705], [700, 575]].map((p) => [Math.round(280 + p[0] * 0.8), Math.round(p[1] * 0.8)]);
 
@@ -30,19 +34,20 @@ function fit() {
 }
 window.addEventListener('resize', fit);
 function show(id) {
-  if (screen !== id) prevScreen = screen; screen = id;
+  if (screen !== id) { prevScreen = screen; if (screen !== 'load') sfx('page'); } screen = id;
+  if (id !== 'hud') { setAmbience(null); $('#danger').classList.remove('on'); }
   for (const s of $$('.screen')) s.classList.toggle('on', s.id === (id === 'hud' ? 'hud' : 's-' + id));
   cv.style.visibility = id === 'hud' ? 'visible' : 'hidden';
   if (id === 'title') playMusic('title'); if (id === 'map') { playMusic('map'); buildMap(); }
 }
 function toast(msg) { const t = el('div', 'toast', msg); $('#toasts').appendChild(t); setTimeout(() => t.remove(), 2600); }
-function modal(html, cls = 'card panel') { const m = $('#modal'); m.innerHTML = ''; const c = el('div', cls, html); m.appendChild(c); m.classList.add('on'); return c; }
-function closeModal() { $('#modal').classList.remove('on'); $('#modal').innerHTML = ''; }
+function modal(html, cls = 'card panel') { const m = $('#modal'); sfx('open'); m.innerHTML = ''; const c = el('div', cls, html); m.appendChild(c); m.classList.add('on'); return c; }
+function closeModal() { if ($('#modal').classList.contains('on')) sfx('close'); $('#modal').classList.remove('on'); $('#modal').innerHTML = ''; }
 const click = (node, fn) => node.addEventListener('click', (e) => { unlockAudio(); sfx('click'); fn(e); });
 
 const heroLevel = () => Math.min(10, 1 + Math.floor(totalStars() / 8));
 // ------------------------------------------------------------------ settings buttons
-function syncSet() { for (const b of $$('[data-set]')) b.classList.toggle('off', !save.settings[b.dataset.set]); aset.sfx = save.settings.sfx; setMusicOn(save.settings.music); }
+function syncSet() { for (const b of $$('[data-set]')) b.classList.toggle('off', !save.settings[b.dataset.set]); setSfxOn(save.settings.sfx); setMusicOn(save.settings.music); if (save.settings.sfx && world && screen === 'hud') setAmbience(LEVELS[levelId].biome); }
 for (const b of $$('[data-set]')) click(b, () => { save.settings[b.dataset.set] = !save.settings[b.dataset.set]; persist(); syncSet(); });
 
 // ------------------------------------------------------------------ world map
@@ -120,7 +125,7 @@ function buildUpgrades() {
   for (const u of UPGRADES) {
     const r = save.up[u.id] || 0, c = el('div', 'up panel', `<div class="i">${u.icon}</div><h3>${u.name}</h3><div class="d">${u.desc}</div><div class="pips">${'<b>●</b>'.repeat(r)}${'●'.repeat(MAX_RANK - r)}</div><div class="v">${r ? u.fmt(u.vals[r - 1]) : '—'}</div>`);
     const b = el('button', 'btn small', r >= MAX_RANK ? 'Maxed' : `${u.fmt(u.vals[r])} · ${RANK_COST[r]} ⭐`); b.disabled = r >= MAX_RANK || freeStars() < RANK_COST[r];
-    click(b, () => { if (buyUpgrade(u.id)) { sfx('upgrade'); buildUpgrades(); } }); c.appendChild(b);
+    click(b, () => { if (buyUpgrade(u.id)) { sfx('buy'); buildUpgrades(); } else sfx('deny'); }); c.appendChild(b);
     const q = el('button', 'ico help', '?'); q.title = 'What does this do?'; click(q, () => upgradeHelp(u)); c.appendChild(q); g.appendChild(c);
   }
 }
@@ -186,7 +191,8 @@ function startLevel(id, m, extra) {
   $('#boons').innerHTML = m === 'daily' ? lastExtra.ruleIds.map((r) => `<span class="rule" title="${DAILY_RULES[r].name}: ${DAILY_RULES[r].desc}">${DAILY_RULES[r].icon}</span>`).join('') : '';
   $('#paused').style.display = 'none'; $('#b-pause').textContent = '⏸'; $('#bossbar').style.display = 'none'; $('#intro').classList.remove('on');
   speed = save.settings.speed || 1; $('#b-speed').textContent = speed + '×';
-  buildSpells(); show('hud'); playMusic(L.boss ? 'boss' : L.biome === 'gloomfen' || L.biome === 'ashlands' || L.biome === 'dreadmarch' ? 'battle_dark' : 'battle');
+  slowT = freezeT = 0; chain = { n: 0, t: 0, lv: 0 }; run = { bestStreak: 0, flawless: 0 }; ws = { wave: -9, lives: world.lives, cleared: true }; shownGold = world.gold; $('#streak').classList.remove('go');
+  buildSpells(); show('hud'); setAmbience(L.biome); playMusic(L.boss ? 'boss' : L.biome === 'gloomfen' || L.biome === 'ashlands' || L.biome === 'dreadmarch' ? 'battle_dark' : 'battle');
   tut = id === 0 && m === 'normal' && !save.tut.l0 ? { step: 0, t: 0 } : null;
   if (!save.tut.hero && !tut) { save.tut.hero = 1; persist(); setTimeout(() => { if (world && !ended) toast('Tip: tap your Commander\'s portrait, then the road, to move him where the fight is'); }, 5000); }
   updateHud(true);
@@ -202,7 +208,7 @@ function endLevel(won) {
   const newMedals = checkAchievements();
   for (const t of world.seen) if (!save.seen.includes(t)) save.seen.push(t); persist();
   setTimeout(() => {
-    playMusic(won ? 'victory' : 'defeat'); if (!hasTrack(won ? 'victory' : 'defeat')) sfx(won ? 'victory' : 'defeat');
+    setAmbience(null); $('#danger').classList.remove('on'); playMusic(won ? 'victory' : 'defeat'); if (!hasTrack(won ? 'victory' : 'defeat')) sfx(won ? 'victory' : 'defeat');
     const L = LEVELS[levelId], nextId = levelId + 1 < LEVELS.length ? levelId + 1 : -1;
     let unlock = '';
     if (won && mode === 'normal' && progress() > prevProg) {
@@ -217,9 +223,9 @@ function endLevel(won) {
       : mode === 'endless' ? `<h2>Overrun at wave ${world.wave + 1}</h2><p>Score <b style="font-size:28px;color:#ffe17a">${score}</b>${score >= (save.endless[levelId] || 0) ? ' — new best!' : ''}</p>`
       : won ? `<h2>${mode === 'heroic' ? 'Hard Mode Victory!' : 'Victory!'}</h2><div class="bigstars">${mode === 'heroic' ? '<span data-s style="--c:#ff8a5a">★</span>' : '<span data-s>★</span><span data-s>★</span><span data-s>★</span>'}</div>${gained > 0 ? `<p>+${gained} ⭐ to spend on upgrades</p>` : ''}`
       : `<h2 style="color:#ff8a6a">Defeat</h2><p>The gate has fallen at wave ${world.wave + 1} of ${L.waves}. ${hintFor()}</p>`;
-    const c = modal(`${head}<div class="stats"><div><b>${world.stats.kills}</b>slain</div><div><b>${world.lives}/${world.maxLives}</b>lives</div><div><b>${world.stats.earned}</b>gold earned</div>${world.boons.length ? `<div><b>${world.boons.length}</b>boons</div>` : ''}</div>${unlock}${medalHtml}
+    const c = modal(`${head}<div class="stats"><div><b>${world.stats.kills}</b>slain</div><div><b>${world.lives}/${world.maxLives}</b>lives</div><div><b>${world.stats.earned}</b>gold earned</div>${run.bestStreak >= 5 ? `<div><b>${run.bestStreak}</b>best streak</div>` : ''}${run.flawless ? `<div><b>${run.flawless}</b>flawless wave${run.flawless > 1 ? 's' : ''}</div>` : ''}${world.boons.length ? `<div><b>${world.boons.length}</b>boons</div>` : ''}</div>${unlock}${medalHtml}
       <div class="row">${won && mode === 'normal' && nextId >= 0 ? '<button class="btn" id="e-next">Next Level</button>' : ''}<button class="btn ${won ? 'dark' : ''}" id="e-retry">${won ? 'Replay' : 'Try Again'}</button><button class="btn dark" id="e-map">World Map</button></div>`);
-    if (won) { const n = mode === 'heroic' ? 1 : stars; c.querySelectorAll('[data-s]').forEach((s, i) => { if (i < n) setTimeout(() => { s.classList.add('on'); if (mode === 'heroic') s.style.color = '#ff8a5a'; sfx('star'); }, 350 + i * 380); }); }
+    if (won) { const n = mode === 'heroic' ? 1 : stars; c.querySelectorAll('[data-s]').forEach((s, i) => { if (i < n) setTimeout(() => { s.classList.add('on'); if (mode === 'heroic') s.style.color = '#ff8a5a'; sfx('star', i); }, 350 + i * 380); }); }
     const nx = c.querySelector('#e-next'); if (nx) click(nx, () => startLevel(nextId, 'normal'));
     click(c.querySelector('#e-retry'), () => startLevel(levelId, mode, lastExtra));
     if (daily) fetchDaily(lastExtra.key).then((rows) => { const box = c.querySelector('#dboard'); if (!box) return; if (!rows) { box.textContent = 'Leaderboard unavailable right now.'; return; } const me = profileName(); box.innerHTML = rows.length ? '<b>Today\'s top scores</b>' + rows.slice(0, 8).map((r, i) => `<div class="${r.nickname === me ? 'me' : ''}"><span>${i + 1}.</span><span>${String(r.nickname).replace(/[<>&]/g, '')}</span><span>${Number(r.score).toLocaleString()}</span></div>`).join('') : 'No scores posted yet today. Be the first!'; });
@@ -261,7 +267,10 @@ function useSpell(id) {
 function setChip(id, v, bump) { if (hudCache[id] === v) return; const c = $(id); c.querySelector('span').innerHTML = v; if (bump && hudCache[id] != null) { c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } hudCache[id] = v; }
 function updateHud(force, dt = 1 / 60) {
   if (!world) return;
-  setChip('#c-lives', world.lives, true); setChip('#c-gold', world.gold);
+  setChip('#c-lives', world.lives, true);
+  // the gold counter rolls toward the real value instead of snapping, and bumps on a big gain
+  { const d = world.gold - shownGold; if (Math.abs(d) < 1) shownGold = world.gold; else shownGold += d * Math.min(1, realDt * 14); if (d >= 25 && hudCache.gbump !== world.gold) { hudCache.gbump = world.gold; const c = $('#c-gold'); c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump'); } }
+  setChip('#c-gold', Math.round(shownGold));
   setChip('#c-wave', world.endless ? `${Math.max(0, world.wave + 1)}` : `${Math.max(0, world.wave + 1)}<small> / ${world.totalWaves}</small>`);
   // wave button + preview
   const wb = $('#wavebtn'), can = world.canCallWave(), more = world.wave + 1 < world.totalWaves;
@@ -315,7 +324,7 @@ function placePopup(p) {
   let x = p.x + 62; if (x + w > W - 8) x = p.x - 62 - w; let y = p.y - h / 2 - 20; y = Math.max(58, Math.min(H - h - 8, y));
   pop.style.left = Math.max(8, x) + 'px'; pop.style.top = y + 'px';
 }
-function openPopup(pi) { popupPlot = pi; ui.selPlot = pi; sellArm = false; popupKind = world.plots[pi].tower ? 'tower' : 'build'; hudCache.sel = null; refreshPopup(); hudCache.pg = popupSig(); }
+function openPopup(pi) { sfx('open'); popupPlot = pi; ui.selPlot = pi; sellArm = false; popupKind = world.plots[pi].tower ? 'tower' : 'build'; hudCache.sel = null; refreshPopup(); hudCache.pg = popupSig(); }
 function refreshPopup() {
   if (popupPlot < 0 || !world) return; const plot = world.plots[popupPlot], pop = $('#popup');
   if (popupKind === 'build' && plot.tower) popupKind = 'tower';
@@ -385,7 +394,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (e.button === 2) { disarm(); closePopup(); return; }
   if (armed === 'rally') { if (world.setRally(rallyPlot, p.x, p.y)) disarm(); else sfx('deny'); return; }
   if (armed === 'hero') { if (world.moveHero(p.x, p.y)) disarm(); else sfx('deny'); return; }
-  if (armed) { const a = aimInfo(p.x, p.y); if (a.ok && world.cast(armed, a.x, a.y)) disarm(); else sfx('deny'); return; }
+  if (armed) { const a = aimInfo(p.x, p.y), was = armed; if (a.ok && world.cast(armed, a.x, a.y)) { if (was === 'meteor') { sfx.x = a.x; sfx('meteor_fall'); } disarm(); } else sfx('deny'); return; }
   // tapping the Commander arms his move — only when nothing else is being aimed (a meteor dropped on the fight around him must still cast)
   if (world.hero && !world.hero.dead && plotAt(p.x, p.y) < 0 && Math.hypot(world.hero.x - p.x, world.hero.y - 28 - p.y) < 30) { sfx('click'); armHero(); return; }
   const pi = plotAt(p.x, p.y);
@@ -402,8 +411,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'h' || e.key === 'H') armHero();
   else if (e.key === 'p' || e.key === 'P') togglePause(); else if (e.key === 'f' || e.key === 'F') cycleSpeed();
 });
-function togglePause() { if (!world || ended || $('#modal').classList.contains('on')) return; paused = !paused; $('#paused').style.display = paused ? 'block' : 'none'; $('#b-pause').textContent = paused ? '▶' : '⏸'; }
-function cycleSpeed() { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; save.settings.speed = speed; persist(); $('#b-speed').textContent = speed + '×'; }
+function togglePause() { if (!world || ended || $('#modal').classList.contains('on')) return; paused = !paused; sfx('pause'); $('#paused').style.display = paused ? 'block' : 'none'; $('#b-pause').textContent = paused ? '▶' : '⏸'; }
+function cycleSpeed() { speed = speed === 1 ? 2 : speed === 2 ? 3 : 1; save.settings.speed = speed; persist(); sfx('speed', speed); $('#b-speed').textContent = speed + '×'; }
 document.addEventListener('visibilitychange', () => { if (document.hidden && world && !ended && !paused && screen === 'hud') togglePause(); });
 
 // ------------------------------------------------------------------ wiring
@@ -418,6 +427,8 @@ click($('#b-pause'), togglePause); click($('#b-speed'), cycleSpeed); click($('#b
 $('#intro').addEventListener('click', () => { introT = 0.01; });
 $('#inspect').addEventListener('click', () => { ui.inspect = null; $('#inspect').classList.remove('on'); });
 window.addEventListener('pointerdown', unlockAudio, { once: true });
+// a soft tick when the mouse moves onto anything clickable (never on touch, where it would fire with every tap)
+{ let lastHover = null; document.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const t = e.target.closest && e.target.closest('button, .node:not(.locked), .tc, .boon'); if (t && t !== lastHover && !t.disabled) sfx('hover'); lastHover = t; }); }
 
 // Boon draft (Endless + Daily): the game pauses until one of three is picked.
 function openDraft() {
@@ -426,16 +437,43 @@ function openDraft() {
   c.style.width = '860px';
   c.querySelectorAll('.boon').forEach((b) => click(b, () => { world.takeBoon(+b.dataset.i); closeModal(); paused = false; draftOpen = false; const rules = mode === 'daily' ? lastExtra.ruleIds.map((r) => `<span class="rule" title="${DAILY_RULES[r].name}: ${DAILY_RULES[r].desc}">${DAILY_RULES[r].icon}</span>`).join('') : ''; $('#boons').innerHTML = rules + world.boons.map((id) => `<span title="${BOONS[id].name}: ${BOONS[id].desc}">${BOONS[id].icon}</span>`).join(''); buildSpells(); }));
 }
-const hooks = { toast, wave: () => { hudCache.pw = null; }, end: endLevel };
+function callout(text, cls) { const s = $('#streak'); s.textContent = text; s.className = cls || ''; void s.offsetWidth; s.classList.add('go'); }
+// every kill: extend the chain (kills within 1.5 s of each other), raise the coin pitch, announce the milestones
+function onKill(e) {
+  const now = performance.now(); chain.n = now - chain.t < 1500 ? chain.n + 1 : 1; chain.t = now; if (chain.n === 1) chain.lv = 0;
+  if (chain.n > run.bestStreak) run.bestStreak = chain.n;
+  if (e.gold && chain.n > 1) sfx('coin', Math.min(14, chain.n - 2));
+  const lv = STREAKS.filter((x) => chain.n >= x).length;
+  if (lv > chain.lv) { chain.lv = lv; callout(STREAKS[lv - 1] + ' KILL STREAK!'); sfx('streak', Math.min(6, lv)); }
+  if (e.boss) { slowT = 1.2; duck(1800); }
+}
+const hooks = { toast, wave: (e) => { hudCache.pw = null; if (e && e.boss) duck(2200); }, end: (won) => { if (won) slowT = 0.9; endLevel(won); }, kill: onKill, impact: () => { freezeT = 0.055; }, duck };
+// Draw between the last two simulation steps. Positions are swapped in for the draw and restored straight after.
+function lerpIn(a) { for (const arr of [world.enemies, world.soldiers, world.projs]) for (const e of arr) { if (e.px === undefined) continue; const dx = e.x - e.px, dy = e.y - e.py; if (dx * dx + dy * dy > 1600) continue; e._x = e.x; e._y = e.y; e.x = e.px + dx * a; e.y = e.py + dy * a; } }
+function lerpOut() { for (const arr of [world.enemies, world.soldiers, world.projs]) for (const e of arr) if (e._x !== undefined) { e.x = e._x; e.y = e._y; e._x = undefined; } }
+function waveFeel() {
+  if (world.wave !== ws.wave) { ws = { wave: world.wave, lives: world.lives, cleared: false }; return; }
+  if (!ws.cleared && world.state === 'run' && !world.pending.length && !world.enemies.length && world.wave + 1 < world.totalWaves) {
+    ws.cleared = true;
+    if (world.lives >= ws.lives) { run.flawless++; callout('FLAWLESS WAVE', 'gold'); sfx('flawless'); } else sfx('waveclear');
+  }
+  const danger = world.state === 'run' && world.enemies.length > 0 && world.lives <= Math.max(2, Math.ceil(world.maxLives * 0.25));
+  $('#danger').classList.toggle('on', danger);
+  if (danger && performance.now() - lastBeat > 950 / speed) { lastBeat = performance.now(); sfx('heartbeat'); }
+}
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
   if (world && screen === 'hud') {
     if (world.draft && !draftOpen && !ended && !$('#modal').classList.contains('on')) openDraft();
-    if (!paused && !ended) { acc += dt * speed; let n = 0; while (acc >= STEP && n++ < 8) { world.step(STEP); acc -= STEP; } if (acc > STEP) acc = 0; }
+    // slow motion (boss kills, the winning blow) and a few frames of hit-stop (meteor impact) are real-time effects on top of the fixed step
+    const ts = freezeT > 0 ? 0 : slowT > 0 ? 0.3 : 1; if (!paused) { slowT = Math.max(0, slowT - dt); freezeT = Math.max(0, freezeT - dt); } realDt = dt; ui.arrows = !ended;
+    if (!paused && !ended) { acc += dt * speed * ts; let n = 0; while (acc >= STEP && n++ < 8) { world.step(STEP); acc -= STEP; } if (acc > STEP) acc = 0; waveFeel(); }
     else if (ended && !paused) { /* let effects finish */ }
     R.consume(world, sfx, hooks);
     R.ctx.setTransform(R.k, 0, 0, R.k, 0, 0);
-    R.draw(world, ui, paused ? 0 : dt * (ended ? 1 : speed));
+    const lerp = !paused && !ended && world.state !== 'prep'; if (lerp) lerpIn(acc / STEP);
+    R.draw(world, ui, paused ? 0 : dt * (ended ? 1 : speed) * ts);
+    if (lerp) lerpOut();
     updateHud(false, paused ? 0 : dt);
   }
   requestAnimationFrame(frame);
@@ -447,7 +485,7 @@ async function boot() {
   await Promise.all([loadAssets((f) => { $('#bar i').style.width = Math.round(f * 100) + '%'; }), loadTracks()]);
   $('#s-title').style.backgroundImage = 'url(sprites/bg_title.jpg)'; $('#s-map').style.backgroundImage = 'url(sprites/bg_map5.jpg), linear-gradient(rgba(16,10,5,.86), rgba(16,10,5,.86)), url(sprites/bg_map5.jpg)';
   const q = new URLSearchParams(location.search);
-  window.__eh = { get world() { return world; }, startLevel, save, show, R, ui, get state() { return { screen, paused, ended, speed, levelId, mode }; }, endLevel, LEVELS, TOWERS, ENEMIES, IMG };
+  window.__eh = { get world() { return world; }, startLevel, save, show, R, ui, get state() { return { screen, paused, ended, speed, levelId, mode }; }, endLevel, LEVELS, TOWERS, ENEMIES, IMG, get feel() { return { slowT, freezeT, chain: chain.n, best: run.bestStreak, flawless: run.flawless, shownGold }; } };
   if (q.has('level')) startLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get('level') || 0)), q.get('mode') || 'normal'); else show('title');
   requestAnimationFrame(frame);
 }

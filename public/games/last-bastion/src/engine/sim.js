@@ -553,6 +553,8 @@ export class World {
   // ------------------------------------------------------------------ main step
   step(dt) {
     if (this.state === 'won' || this.state === 'lost') return;
+    // previous positions: the renderer draws between the last two steps so motion stays smooth above 60 Hz
+    for (const e of this.enemies) { e.px = e.x; e.py = e.y; } for (const s of this.soldiers) { s.px = s.x; s.py = s.y; } for (const p of this.projs) { p.px = p.x; p.py = p.y; }
     if (this.state === 'prep') { this.stepSoldiers(dt); return; }
     this.time += dt;
     while (this.pending.length && this.pending[this.pending.length - 1].t <= this.time) { const p = this.pending.pop(); this.spawn(p.type, p.path); }

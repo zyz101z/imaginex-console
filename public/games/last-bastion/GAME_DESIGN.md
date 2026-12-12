@@ -128,6 +128,32 @@ LESSON: tune against the casual profile, not the keen one; the keen bot is a cei
 
 - **First boss, second playtest (2026-12-12): "a tad too easy"** at ramp 1.0 / bossMul 0.3 (the too-hard original was 1.59 / 0.44). Then ramp 1.2 / bossMul 0.35 (73% of the original boss health); the user then asked for 90% -> ramp 1.2 / bossMul 0.43 (2,177 health vs 2,417 original), shipped. `test/probe.boss1.mjs` shows four player profiles on a (ramp, bossMul) grid; note the cliff: a boss that survives to the gate is an instant loss, so bossMul has a sharp edge near 0.36-0.38 for a no-spells player.
 
+## Pass 8 (2026-12-12): sound and feel polish (user: "make the gameplay smooth and more addictive... cool sounds... polish")
+- **Audio engine v2** (`src/audio.js`): every effect goes panner (by map x, set with `sfx.x`) -> bus -> compressor, with a shared
+  generated-impulse reverb send; primitives `tone / noise / fm / thump / horn / arp`; random pitch on shots; a voice cap that sheds
+  cheap sounds under load; per-effect `TRIM` table tuned from measurements. 51 effects (was 39): new `meteor_fall, swing, vet, streak,
+  waveclear, flawless, heartbeat, buy, herolevel, hover, open, close, speed, pause, page`. `coin(n)` climbs a pentatonic scale with the
+  kill chain. Region ambience beds (`setAmbience(biome)`, follows the sound toggle). Music cross-fades and `duck()`s under big moments.
+- Nobody can listen in CI, so `test/browser.audio.mjs` renders every effect through an OfflineAudioContext and fails on silence,
+  clipping, NaN or an effect that never ends. First run showed the whole mix far too quiet (median peak 0.02); bus raised and trimmed
+  to a median peak of about 0.11 with the biggest moment (boss horn) at 0.45.
+- **Smooth motion**: the sim stores previous positions each step; `main.js` swaps interpolated positions in for the draw and restores
+  them (`lerpIn / lerpOut`), so 120/144 Hz screens no longer see 60 Hz stepping. The simulation itself is untouched (fixed 1/60).
+- **Feel** (all in `main.js`, none of it changes balance): kill-streak chain (kills within 1.5 s) with callouts at 5/10/20/35/50/75/100/150
+  and rising coin pitch; FLAWLESS WAVE callout + count; slow motion on a boss kill and on the winning blow; 55 ms hit-stop on meteor
+  impact; rolling gold counter; red danger vignette + heartbeat at 25% lives or less; green/gold "you can afford this" arrows over
+  towers; best streak and flawless waves on the result card; pop-in for cards and popups, screen fades, pulsing wave button; hover ticks.
+- Bug caught by the browser tests: `#hud > * { pointer-events: auto }` made the new full-screen overlays swallow every map click.
+- Tests: `browser.audio.mjs` (51 effects), `browser.feel.mjs` (11 checks + a frame-time measurement under 160 monsters).
+- NOT judged by ear. The levels are measured; whether the sounds are pleasant is the user's call.
+
+- **Stuck on the loading screen (reported by the user the same day).** Cause: only `main.js` carried `?v=N`; its imports did not, so a
+  browser with an older cached `audio.js` hit "does not provide an export named 'duck'" and never booted (the local python server
+  sends no Cache-Control; the live site sends must-revalidate, so it was local-only, but the design was fragile). Fix: an import map
+  in `index.html` versions every module; **release with `node tools/version.mjs [N]`** instead of editing the number by hand. Also a
+  boot guard: if the modules fail, the loading screen says so and offers a reload that refreshes every module in the cache.
+  `test/browser.stale.mjs` reproduces both cases.
+
 ## Ideas not built yet
 per-level special rules · hero unit · more maps per biome · daily challenge seed ·
 separate endless leaderboards per map (currently one board, long maps score highest).

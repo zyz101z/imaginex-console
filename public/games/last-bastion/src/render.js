@@ -132,9 +132,9 @@ export class Renderer {
   consume(world, sfx, hooks) {
     const ev = world.events;
     for (let i = 0; i < ev.length; i++) {
-      const e = ev[i];
+      const e = ev[i]; sfx.x = e.x;
       switch (e.k) {
-        case 'vet': { const c = ['#e09a5a', '#e6edf5', '#ffd84a'][e.rank - 1]; this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 54, t: 0, max: 0.6, col: c }); this.puff(e.x, e.y - 50, 12, c, { sp: 100, up: 50, add: true }); this.text(e.x, e.y - 70, ['Bronze', 'Silver', 'Gold'][e.rank - 1] + ' veteran!', c, 17); sfx('star'); break; }
+        case 'vet': { const c = ['#e09a5a', '#e6edf5', '#ffd84a'][e.rank - 1]; this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 54, t: 0, max: 0.6, col: c }); this.puff(e.x, e.y - 50, 12, c, { sp: 100, up: 50, add: true }); this.text(e.x, e.y - 70, ['Bronze', 'Silver', 'Gold'][e.rank - 1] + ' veteran!', c, 17); sfx('vet', e.rank); break; }
         case 'build': this.puff(e.x, e.y, 16, '#d8c7a0', { sp: 90, size: 7, life: 0.6 }); sfx('build'); break;
         case 'upgrade': this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 60, t: 0, max: 0.5, col: e.spec ? '#ffd86b' : '#9fe7ff' }); this.puff(e.x, e.y - 40, 14, e.spec ? '#ffd86b' : '#bfefff', { sp: 110, up: 40, add: true }); sfx(e.spec ? 'spec' : 'upgrade'); break;
         case 'sell': this.puff(e.x, e.y - 20, 12, '#ffd24a', { sp: 120, up: 60, grav: 300 }); sfx('coin'); break;
@@ -162,7 +162,7 @@ export class Renderer {
           } else if (e.fx === 'frost') { this.decal(e.x, e.y, e.r * 0.85, 'rgba(190,240,255,', 2.4, 0.2); this.fx.push({ k: 'shards', x: e.x, y: e.y, r: e.r, t: 0, max: 0.4, seed: Math.random() * 9 }); this.glow(e.x, e.y, e.r * 1.3, '#bff3ff', 0.2); }
           else if (e.fx === 'poison') { this.burst(e.x, e.y - 4, -1.57, 2.8, 12, '#8dff6a', { sp: 200, size: 3.5, life: 0.5, grav: 600, add: false }); this.glow(e.x, e.y, e.r, '#8dff6a', 0.2); }
           else if (e.fx === 'fire') { this.burst(e.x, e.y - 6, -1.57, 6.3, 22, '#ffb04a', { sp: 220, size: 6, life: 0.55, ramp: 'fire' }); this.decal(e.x, e.y, e.r * 0.6, 'rgba(20,12,8,', 5); }
-          sfx('boom_' + (e.fx || 'cannon')); break;
+          sfx('boom_' + (e.fx || 'cannon')); if (e.fx === 'meteor' && hooks.impact) hooks.impact(); break;
         }
         case 'zap': {
           this.fx.push({ k: 'zap', pts: e.pts, t: 0, max: e.big ? 0.26 : 0.18, big: e.big, seed: Math.random() * 99 }); if (e.t) e.t.flash = 1;
@@ -186,7 +186,7 @@ export class Renderer {
           sfx('flame'); break;
         }
         case 'smite': this.fx.push({ k: 'smite', x: e.x, y: e.y, t: 0, max: 0.4 }); this.puff(e.x, e.y, 16, '#fff2a8', { sp: 130, add: true }); this.glow(e.x, e.y, 60, '#fff2a8', 0.3); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 44, t: 0, max: 0.35, col: '#fff2a8' }); if (e.t) { e.t.flash = 1; this.glow(e.t.x, e.t.y - e.t.def.mz, 44, '#fff2a8', 0.3); } sfx('smite'); break;
-        case 'boss': this.banner = { s: e.name.toUpperCase(), t: 0, boss: true, small: true }; sfx('bosshorn'); break;
+        case 'boss': this.banner = { s: e.name.toUpperCase(), t: 0, boss: true, small: true }; sfx('bosshorn'); if (hooks.duck) hooks.duck(2200); break;
         case 'rally': this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 34, t: 0, max: 0.4, col: '#9fd0ff' }); sfx('click'); break;
         case 'die': {
           if (!e.boss) this.fx.push({ k: 'ghost', type: e.type, x: e.x, y: e.y, face: e.face, t: 0, max: 0.34 });
@@ -194,9 +194,9 @@ export class Renderer {
           this.puff(e.x, e.y - 8, 5, '#9a2f2f', { sp: 70, size: 3, grav: 260, life: 0.5 });
           if (e.gold) this.text(e.x, e.y - 26, '+' + e.gold, '#ffd94a', e.boss ? 26 : 14);
           if (e.boss) { this.shake = 14; this.flash = 0.5; this.flashCol = '#fff4c8'; }
-          sfx(e.boss ? 'bossdie' : 'die'); break;
+          sfx(e.boss ? 'bossdie' : 'die'); if (hooks.kill) hooks.kill(e); break;
         }
-        case 'cleave': this.fx.push({ k: 'slash', x: e.x, y: e.y - 16, face: e.face, t: 0, max: 0.18 }); sfx('clang'); break;
+        case 'cleave': this.fx.push({ k: 'slash', x: e.x, y: e.y - 16, face: e.face, t: 0, max: 0.18 }); sfx('swing'); break;
         case 'herodie': this.puff(e.x, e.y - 20, 24, '#ffe9a0', { sp: 140, add: true, life: 0.8 }); this.text(e.x, e.y - 60, 'Commander down!', '#ff8a6a', 18); sfx('sdie'); hooks.toast('Your Commander has fallen and will return in 14 seconds'); break;
         case 'herospawn': this.fx.push({ k: 'smite', x: e.x, y: e.y, t: 0, max: 0.5 }); this.puff(e.x, e.y - 20, 20, '#ffe9a0', { sp: 120, add: true }); sfx('reinforce'); break;
         case 'heroshot': this.glow(e.x, e.y, e.fx === 'mage' ? 30 : 14, e.fx === 'mage' ? '#8fd0ff' : '#fff1c2', 0.16); sfx('shot_' + e.fx); break;
@@ -332,6 +332,15 @@ export class Renderer {
     for (let k = 0; k <= Math.min(2, lvl); k++) { g.fillStyle = '#2a1a08'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 4.6, 0, 7); g.fill(); g.fillStyle = t.spec >= 0 ? '#ff9a3c' : '#ffd84a'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 3.2, 0, 7); g.fill(); }
     if (t.vet > 0) { const vx = t.x - 27, vc = ['#e09a5a', '#e6edf5', '#ffd84a'][t.vet - 1]; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [lw, col] of [[5, '#2a1a08'], [2.4, vc]]) { g.lineWidth = lw; g.strokeStyle = col; for (let k = 0; k < t.vet; k++) { const vy = by + 5 - k * 6; g.beginPath(); g.moveTo(vx - 6, vy); g.lineTo(vx, vy - 5); g.lineTo(vx + 6, vy); g.stroke(); } } g.lineCap = 'butt'; g.lineJoin = 'miter'; }
     if (t.spec >= 0) { g.font = '16px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffe58a'; g.strokeStyle = '#3a2208'; g.lineWidth = 3; g.strokeText('★', t.x + 24, by + 6); g.fillText('★', t.x + 24, by + 6); }
+    // "you can afford this" arrow: green = next rank, gold = a mastery. Hidden on the selected tower and once the level is over.
+    if (ui.arrows && t.disabledT <= 0 && ui.selPlot !== t.plot) {
+      const c = world.upgradeCost(t), spec = c == null && t.spec < 0 && t.lvl >= 2 && world.canSpec();
+      if ((c != null && world.gold >= c) || (spec && world.gold >= t.def.specCost)) {
+        const ax = t.x + 24, ay = by - h * 0.82 + Math.sin(this.t * 4 + t.x * 0.05) * 3.5;
+        g.globalAlpha = 0.92; g.beginPath(); g.moveTo(ax, ay - 9); g.lineTo(ax + 8, ay + 1); g.lineTo(ax + 3.5, ay + 1); g.lineTo(ax + 3.5, ay + 8); g.lineTo(ax - 3.5, ay + 8); g.lineTo(ax - 3.5, ay + 1); g.lineTo(ax - 8, ay + 1); g.closePath();
+        g.fillStyle = spec ? '#ffd84a' : '#6dff7a'; g.strokeStyle = '#12300f'; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke(); g.fill(); g.globalAlpha = 1;
+      }
+    }
     if (t.disabledT > 0) { g.font = '26px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText('⛓', t.x, by - h * 0.5); g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(t.x - 20, by - h - 8, 40, 5); g.fillStyle = '#ff8a5a'; g.fillRect(t.x - 20, by - h - 8, 40 * Math.min(1, t.disabledT / 5), 5); }
     if (t.def.kind === 'barracks' && t.respawn.length) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(t.x - 18, by - h - 6, 36, 4); g.fillStyle = '#7fc4ff'; g.fillRect(t.x - 18, by - h - 6, 36 * (1 - Math.min(1, t.respawn[0] / t.s.respawn)), 4); }
   }
