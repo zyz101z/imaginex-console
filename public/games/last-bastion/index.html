@@ -45,7 +45,15 @@
   .ico.off { opacity: .45; } .ico:hover { filter: brightness(1.2); }
 
   /* world map */
-  #s-map { background-color: #1a120a; background-repeat: no-repeat; background-position: center, center, center; background-size: contain, cover, cover; }
+  #s-map { background-color: #1a120a; }
+  #s-map::after { content: ''; position: absolute; left: 0; top: 0; width: 330px; height: 100%; pointer-events: none; background: linear-gradient(90deg, rgba(16,10,5,.93) 0, rgba(16,10,5,.9) 268px, rgba(16,10,5,0) 100%); z-index: 1; }
+  #side, .maphead, #rstrip { z-index: 2; }
+  #mapscroll { position: absolute; inset: 0; overflow-x: auto; overflow-y: hidden; cursor: grab; scrollbar-width: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #mapscroll::-webkit-scrollbar { display: none; } #mapscroll.drag { cursor: grabbing; } #mapscroll.drag .node { pointer-events: none; }
+  #mapworld { position: relative; width: 3000px; height: 720px; margin-left: 280px; background-size: 3000px 720px; background-repeat: no-repeat; }
+  #rstrip { position: absolute; left: 280px; right: 0; bottom: 10px; display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+  .rtab { pointer-events: auto; cursor: pointer; padding: 6px 14px; border-radius: 16px; font: 900 14px Georgia, serif; color: #e9dcc0; background: rgba(20,12,5,.86); border: 2px solid #6b4a22; box-shadow: 0 3px 8px rgba(0,0,0,.6); }
+  .rtab.free { color: #2b1907; background: linear-gradient(#ffe9a0, #e5a43a); border-color: #5a3a10; } .rtab.dark { color: #8f8571; border-color: #3a2a18; } .rtab:hover { filter: brightness(1.2); }
   .maphead { position: absolute; left: 0; right: 0; top: 0; height: 64px; display: flex; align-items: center; gap: 14px; padding: 0 18px; background: linear-gradient(rgba(20,12,5,.92), rgba(20,12,5,0)); }
   .maphead h2 { margin: 0; font-size: 30px; color: var(--gold); text-shadow: 0 2px 0 #000; flex: 1; }
   .starcount { font-size: 22px; font-weight: 900; color: #ffe17a; text-shadow: 0 2px 0 #000; }
@@ -55,6 +63,19 @@
   .node.next { animation: pulse 1.2s infinite; } .node.boss { width: 58px; height: 58px; margin: -29px 0 0 -29px; background: radial-gradient(circle at 35% 30%, #ffd0bd, #e2553a 60%, #7d1c10); color: #fff; text-shadow: 0 2px 0 #000; }
   .node .st { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 13px; color: #ffe17a; text-shadow: 0 1px 2px #000, 0 0 4px #000; letter-spacing: -1px; }
   .node .st b { color: #ff8a5a; }
+  /* the map fills in: flags on cleared levels, a shroud over regions whose boss still stands */
+  .node.boss.freed { background: radial-gradient(circle at 35% 30%, #fff6c8, #f0b93a 55%, #8a5a10); color: #3a2208; text-shadow: 0 1px 0 #ffe9a0; }
+  .node .flag { position: absolute; left: 62%; bottom: 62%; width: 26px; height: 34px; pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.7)); }
+  .node.boss .flag { width: 34px; height: 44px; }
+  .node .flag .cloth { transform-origin: 4px 8px; animation: flagwave 1.6s ease-in-out infinite; }
+  .node .flag.new { animation: flagup .6s cubic-bezier(.2,1.6,.4,1) both; transform-origin: 4px 100%; }
+  @keyframes flagwave { 0%, 100% { transform: skewY(-5deg) scaleX(1); } 50% { transform: skewY(6deg) scaleX(.9); } }
+  @keyframes flagup { from { transform: scale(0); } to { transform: scale(1); } }
+  #mapfx .shroud { transition: opacity 2.2s ease; } #mapfx .glow { transition: opacity 2.2s ease; }
+  #rlabels { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .rlabel { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; padding: 4px 16px; border-radius: 14px; font: 900 19px Georgia, serif; letter-spacing: .5px; color: #cdbb96; background: rgba(20,12,5,.72); border: 1px solid rgba(120,90,50,.7); text-shadow: 0 1px 0 #000; }
+  .rlabel.free { color: #2b1907; background: linear-gradient(#ffe9a0, #e5a43a); border-color: #5a3a10; text-shadow: none; }
+  .rlabel.dark { opacity: .7; }
   @keyframes pulse { 0%, 100% { box-shadow: 0 4px 0 #2a1808, 0 0 0 0 rgba(255,220,120,.8); } 50% { box-shadow: 0 4px 0 #2a1808, 0 0 0 16px rgba(255,220,120,0); } }
   .trail { position: absolute; left: 0; top: 0; pointer-events: none; }
 
@@ -73,7 +94,7 @@
   .boon { padding: 18px 14px; cursor: pointer; color: var(--parch); font-family: inherit; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: transform .1s; } .boon:hover { transform: translateY(-4px); outline-color: #fff; }
   .boon .bi { font-size: 54px; } .boon b { font-family: Georgia, serif; font-size: 21px; color: var(--gold); } .boon span { font-size: 14.5px; line-height: 1.35; }
   #boons { position: absolute; left: 14px; top: 58px; display: flex; gap: 3px; font-size: 19px; pointer-events: auto; flex-wrap: wrap; max-width: 420px; } #boons span { background: rgba(20,12,5,.75); border: 1px solid var(--gold2); border-radius: 8px; padding: 0 4px; line-height: 28px; } #boons .rule { border-color: #c0503a; }
-  .lbgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .lb > b { display: block; font-size: 19px; color: var(--gold); } .lb small { display: block; opacity: .8; font-size: 12px; } .lb .dboard { min-height: 250px; width: auto; font-size: 15px; } .lb .dboard p { text-align: center; opacity: .8; margin: 100px 0 0; display: block; }
+  .lbgrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; } .lb > b { display: block; font-size: 19px; color: var(--gold); } .lb small { display: block; opacity: .8; font-size: 12px; } .lb .dboard { min-height: 250px; width: auto; font-size: 15px; } .lb .dboard p { text-align: center; opacity: .8; margin: 100px 0 0; display: block; }
   .vet { margin-top: 3px; font-size: 12px; opacity: .75; } .vet.v1 { color: #e09a5a; opacity: 1; } .vet.v2 { color: #e6edf5; opacity: 1; } .vet.v3 { color: #ffd84a; opacity: 1; }
   #streak { position: absolute; left: 50%; top: 214px; transform: translateX(-50%); font: 900 34px Georgia, serif; color: #ff9d4a; letter-spacing: 2px; white-space: nowrap; pointer-events: none; opacity: 0; z-index: 12;
     text-shadow: 0 3px 0 #3a1705, 0 0 18px rgba(255,150,50,.85); } #streak.gold { color: #ffe17a; text-shadow: 0 3px 0 #3a1705, 0 0 20px rgba(255,220,120,.9); }
@@ -168,8 +189,13 @@
   </div>
 
   <div id="s-map" class="screen">
-    <svg class="trail" width="1280" height="720" id="trail"></svg>
-    <div id="nodes"></div>
+    <div id="mapscroll"><div id="mapworld">
+      <svg class="trail" width="3000" height="720" id="mapfx"></svg>
+      <svg class="trail" width="3000" height="720" id="trail"></svg>
+      <div id="rlabels"></div>
+      <div id="nodes"></div>
+    </div></div>
+    <div id="rstrip"></div>
     <div id="side"></div>
     <div class="maphead"><button class="btn dark small" id="b-map-back">◀ Title</button><h2>The Realm</h2><span class="starcount" id="starcount"></span><button class="btn small" id="b-up">⭐ Upgrades</button><button class="btn dark small" id="b-best2">Bestiary</button></div>
   </div>
@@ -214,7 +240,7 @@
   setTimeout(fail, 20000);
 })();
 </script>
-<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=15","./src/data/enemies.js":"./src/data/enemies.js?v=15","./src/data/extras.js":"./src/data/extras.js?v=15","./src/data/levels.js":"./src/data/levels.js?v=15","./src/data/towers.js":"./src/data/towers.js?v=15","./src/engine/path.js":"./src/engine/path.js?v=15","./src/engine/sim.js":"./src/engine/sim.js?v=15","./src/main.js":"./src/main.js?v=15","./src/render.js":"./src/render.js?v=15","./src/save.js":"./src/save.js?v=15"}}</script>
-<script type="module" src="src/main.js?v=15"></script>
+<script type="importmap">{"imports":{"./src/audio.js":"./src/audio.js?v=19","./src/data/enemies.js":"./src/data/enemies.js?v=19","./src/data/extras.js":"./src/data/extras.js?v=19","./src/data/levels.js":"./src/data/levels.js?v=19","./src/data/towers.js":"./src/data/towers.js?v=19","./src/engine/path.js":"./src/engine/path.js?v=19","./src/engine/sim.js":"./src/engine/sim.js?v=19","./src/main.js":"./src/main.js?v=19","./src/render.js":"./src/render.js?v=19","./src/save.js":"./src/save.js?v=19"}}</script>
+<script type="module" src="src/main.js?v=19"></script>
 </body>
 </html>

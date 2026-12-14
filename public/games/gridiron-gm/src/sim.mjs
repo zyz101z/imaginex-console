@@ -387,12 +387,9 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
       log.push({ q: quarter, off: off.t.id, result: 'ONSIDE', points: 0, yards: 0, scorer: null, start });
       continue;
     }
-    let decision = null, askInfo;
-    if (hooks && hooks.teamId === off.t.id && lateGame && diff < 0 && diff >= -9 && remaining >= 2) {
-      const ctx = { drive: d, type: '4th', quarter, diff, start, remaining, us: off.score, them: def.score };
-      decision = hooks.decide ? hooks.decide(ctx) : null;
-      if (!decision) askInfo = ctx;   // mark the moment; the ticker may come back for it
-    }
+    // (The 4th-down call is no longer asked here at the top of the drive: it is asked when the drive
+    // actually stalls, with the real spot — see fourthDown() below.)
+    let askInfo;
     if (lateGame && diff > 0 && remaining <= 2) {
       // victory formation: leading team with the ball late kneels it out
       if (remaining === 1 || rng.chance(0.6)) {
@@ -401,18 +398,11 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
         break; // ballgame (kneels never GAIN yards)
       }
     }
-    if (lateGame && diff < 0 && decision !== "safe") {
+    if (lateGame && diff < 0) {
       // trailing: hurry-up, and 4th downs are GO downs — punting is (mostly) off the table
       const deficit = -diff;
       const puntP = Math.max(0, 1 - (p.to + p.td + p.fgAtt));
-      if (decision === "go") {
-        // the human says CHASE THE TOUCHDOWN — all gas, no punts
-        p.td += puntP * 0.45; p.fgAtt += puntP * 0.10; p.to += puntP * 0.45;
-        noPunt = true;
-      } else if (decision === "fg") {
-        // the human says TAKE THE POINTS — bleed toward the kick
-        p.td += puntP * 0.10; p.fgAtt += puntP * 0.55; p.to += puntP * 0.10;
-      } else if (deficit >= 4) {
+      if (deficit >= 4) {
         // need a TD (or two): all-out aggression — converts or turns it over on downs
         p.td += puntP * 0.40; p.fgAtt += puntP * 0.15; p.to += puntP * 0.45;
         noPunt = true;
@@ -449,6 +439,8 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     let downs = false;
     // One kick implementation for both paths that can end in a FG attempt
     // (the stall-in-range branch, and a "punt" that stalled inside range).
+    const fgMakeP = (dist) => Math.max(0.3, Math.min(0.97,
+      1.14 - dist * 0.0082 + (off.u.kicker - 75) * 0.006 + (weather ? weather.kick : 0)));
     const kickFG = (spot) => {
       spot = Math.min(97, spot);   // dist floor ~20 — chip shots read as chip shots
       const dist = 100 - spot + 17;
@@ -463,23 +455,13 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
         else if (decI === 'ice') iced = true;
       }
       const k = off.chart.K[0];
-      const made = rng.chance(Math.max(0.3, Math.min(0.97,
-        1.14 - dist * 0.0082 + (off.u.kicker - 75) * 0.006 + (weather ? weather.kick : 0))) * (iced ? 0.85 : 1));
+      const made = rng.chance(fgMakeP(dist) * (iced ? 0.85 : 1));
       if (k) { k.stats.fga += 1; if (made) k.stats.fgm += 1; }
       result = made ? "FG" : "FG-MISS"; points = made ? 3 : 0;
       scorerText = k ? `${k.name}, ${dist}-yd attempt` : null;
       if (!made) nextStart[defIdx] = Math.max(5, Math.min(95, 100 - spot)); // missed FG = spot of the kick
     };
-    if (roll < p.to) {
-      result = "TO"; yards = Math.min(rng.int(3, 22), 99 - start);
-      // defense takes over AT THE SPOT — turn it over deep in your own end and pay for it
-      nextStart[defIdx] = Math.max(5, Math.min(95, 100 - (start + yards)));
-      def.momentum = Math.min(TUNE.MOMENTUM_MAX, def.momentum + 1.1);
-      off.momentum = Math.max(-TUNE.MOMENTUM_MAX, off.momentum - 0.8);
-      // a gambler's giveaway is often a failed 4th down, not a pick
-      downs = gambled && agg > 0 && rng.chance(Math.min(0.5, agg * 1.3));
-      if (!downs && rng.chance(0.55)) { def.intsFor += 1; if (off.chart.QB[0]) off.chart.QB[0].stats.ints += 1; }
-    } else if (roll < p.to + p.td) {
+    const scoreTD = () => {
       result = "TD";
       // 2-point decisions: classic chart, late game only (down 2/5/10/16 or up 1/4/12 after the 6)
       const lead6 = off.score + 6 - def.score;
@@ -500,6 +482,82 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
       if (ask2) askInfo = askInfo || ask2;
       yards = Math.max(1, 100 - start); // drive length IS the field you actually crossed
       off.momentum = Math.min(TUNE.MOMENTUM_MAX, off.momentum + 0.7);
+    };
+    const turnoverOnDowns = (sp) => {
+      yards = sp - start;
+      result = "TO"; downs = true;
+      nextStart[defIdx] = Math.max(5, Math.min(95, 100 - sp));
+      def.momentum = Math.min(TUNE.MOMENTUM_MAX, def.momentum + 1.1);
+      off.momentum = Math.max(-TUNE.MOMENTUM_MAX, off.momentum - 0.8);
+    };
+    // 🏈 4TH-DOWN CALL (user's offense, 4th quarter, tight game): asked only when the drive has ALREADY
+    // stalled, with the real spot. (User report: "TAKE THE POINTS" used to be a drive-long tilt asked before
+    // the drive, so it could end in a touchdown or a punt.)
+    //  - undecided: mark the moment and return false; the automatic policy runs untouched and no dice are used.
+    //  - decided: the call is carried out for real. A kick always kicks, a punt always punts, going for it is
+    //    one snap that converts or does not. These dice come after the point of divergence, so everything
+    //    before the call still replays identically.
+    let fourth = null;
+    const fourthDown = (spotRaw) => {
+      if (!(hooks && hooks.teamId === off.t.id && lateGame && quarter === 4 && diff >= -9 && diff <= 3)) return false;
+      const spot = Math.max(1, Math.min(97, Math.round(spotRaw)));
+      const dist = 100 - spot + 17;
+      const toGo = Math.min(100 - spot, 1 + ((spot * 7 + d * 13 + off.score * 3 + def.score) % 6));   // 4th & 1-6, no dice
+      const canKick = dist <= maxDist + 6;
+      const canPunt = spot <= 65 && !(diff < 0 && remaining <= 2);   // punting on your last chance while behind is surrender
+      if (!canKick && !canPunt) return false;                        // only one thing to do: not a decision
+      const goP = Math.max(0.2, Math.min(0.8, 0.70 - 0.062 * (toGo - 1)));
+      const ctx = { drive: d, type: '4th', quarter, diff, start, spot, toGo, dist, remaining, us: off.score, them: def.score,
+        canKick, canPunt, kickPct: Math.round(fgMakeP(dist) * 100), goPct: Math.round(goP * 100) };
+      const dec = hooks.decide ? hooks.decide(ctx) : null;
+      if (!dec) { askInfo = ctx; return false; }
+      const call = dec === 'kick' && canKick ? 'kick' : dec === 'punt' && canPunt ? 'punt' : 'go';
+      fourth = { call, spot, toGo, dist };
+      if (call === 'kick') {
+        yards = Math.max(0, spot - start);
+        kickFG(spot);
+        fourth.good = result === "FG";
+      } else if (call === 'punt') {
+        yards = Math.max(0, spot - start);
+        result = "PUNT";
+        const landing = spot + 38 + rng.int(-8, 12);
+        nextStart[defIdx] = landing >= 100 ? 20 : Math.max(2, 100 - landing);
+        fourth.pin = nextStart[defIdx];
+        off.momentum *= 0.6;
+      } else if (rng.chance(goP)) {
+        // moved the chains: the drive lives. Closer to the goal line = more likely to punch it in.
+        fourth.good = true;
+        const s2 = Math.min(99, spot + toGo + rng.int(0, 12));
+        if (rng.chance(Math.max(0.3, Math.min(0.8, 0.40 + (s2 - 60) * 0.009)))) scoreTD();
+        else {
+          const s3 = Math.min(97, s2 + rng.int(0, 8));
+          if (100 - s3 + 17 <= maxDist + 6) { yards = Math.max(0, s3 - start); kickFG(s3); }
+          else if (diff < 0 && remaining <= 2) turnoverOnDowns(s3);   // last chance while behind: they keep going and fall short
+          else {
+            // the drive stalls again out of range: punt from the better spot the conversion bought
+            yards = Math.max(0, s3 - start); result = "PUNT";
+            const landing = s3 + 38 + rng.int(-8, 12);
+            nextStart[defIdx] = landing >= 100 ? 20 : Math.max(2, 100 - landing);
+            off.momentum *= 0.6;
+          }
+        }
+      } else {
+        fourth.good = false;
+        turnoverOnDowns(spot);
+      }
+      return true;
+    };
+    if (roll < p.to) {
+      result = "TO"; yards = Math.min(rng.int(3, 22), 99 - start);
+      // defense takes over AT THE SPOT — turn it over deep in your own end and pay for it
+      nextStart[defIdx] = Math.max(5, Math.min(95, 100 - (start + yards)));
+      def.momentum = Math.min(TUNE.MOMENTUM_MAX, def.momentum + 1.1);
+      off.momentum = Math.max(-TUNE.MOMENTUM_MAX, off.momentum - 0.8);
+      // a gambler's giveaway is often a failed 4th down, not a pick
+      downs = gambled && agg > 0 && rng.chance(Math.min(0.5, agg * 1.3));
+      if (!downs && rng.chance(0.55)) { def.intsFor += 1; if (off.chart.QB[0]) off.chart.QB[0].stats.ints += 1; }
+    } else if (roll < p.to + p.td) {
+      scoreTD();
     } else if (roll < p.to + p.td + p.fgAtt) {
       // the drive stalls; where depends on where it started (a gift at the
       // opponent 6 stalls where it stands — never BEHIND its own start)
@@ -508,15 +566,15 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
         // in range — or close enough that the coach pushes to the EDGE of range
         // and lets the kicker rip one from the max (long tries miss plenty).
         const spot = Math.max(rawSpot, minSpotFG);
-        yards = spot - start;
-        kickFG(spot);
+        if (!fourthDown(spot)) {
+          yards = spot - start;
+          kickFG(spot);
+        }
+      } else if (fourthDown(rawSpot)) {
+        // the human made the call
       } else if (noPunt) {
         // way out of range but desperate: go for it on 4th — and come up short
-        yards = rawSpot - start;
-        result = "TO"; downs = true;
-        nextStart[defIdx] = Math.max(5, Math.min(95, 100 - rawSpot));
-        def.momentum = Math.min(TUNE.MOMENTUM_MAX, def.momentum + 1.1);
-        off.momentum = Math.max(-TUNE.MOMENTUM_MAX, off.momentum - 0.8);
+        turnoverOnDowns(rawSpot);
       } else {
         // stalled well outside range: punt it away instead of attempting a bomb
         yards = rawSpot - start;
@@ -528,7 +586,9 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     } else {
       yards = Math.min(rng.int(5, 30), 99 - start);
       const spotP = start + yards;
-      if (spotP >= minSpotFG) {
+      if (fourthDown(spotP)) {
+        // the human made the call
+      } else if (spotP >= minSpotFG) {
         // "punting" from inside field-goal range is not a thing — kick it instead.
         // (Short fields hit this: a turnover gift at the opponent 30 could
         // previously end in a punt into the end zone.)
@@ -544,7 +604,8 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     // 🏈 ONSIDE KICK: just scored, still trailing, clock dying — steal a possession?
     // Only a made decision consumes a draw, and only from this point on (post-divergence).
     let onsideRes = null;
-    if (hooks && hooks.teamId === off.t.id && lateGame && points > 0 && remaining >= 2 && (diff + points) < 0) {
+    // (asked only in the last three possessions: an onside kick with most of a quarter left was a wasted call)
+    if (hooks && hooks.teamId === off.t.id && lateGame && points > 0 && remaining >= 2 && remaining <= 3 && (diff + points) < 0) {
       const ctxO = { drive: d, type: 'onside', quarter, diff: diff + points, remaining, us: off.score, them: def.score };
       const decO = hooks.decide ? hooks.decide(ctxO) : null;
       if (!decO) askInfo = askInfo || ctxO;
@@ -563,7 +624,7 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     log.push({ q: quarter, off: off.t.id, result, points, yards, scorer: scorerText, start,
       hurry: hurry || undefined, milk: milk || undefined, conv: conv || undefined,
       downs: downs || undefined, ask: askInfo || askIce || undefined,
-      iced: iced || undefined, onside: onsideRes || undefined });
+      iced: iced || undefined, onside: onsideRes || undefined, fourth: fourth || undefined });
     scorerText = null;
   }
   // defense stat attribution — the mismatch rusher (facing side's weak OL) eats first

@@ -266,7 +266,8 @@ const band = (name, val, lo, hi) =>
     // decisions now come in four types; anchor the replay test on a 4TH-DOWN ask
     const askEntry = myGame.log.find(d => d.ask && d.ask.type === "4th");
     const askIdx = myGame.log.indexOf(askEntry);
-    check("call: a 4th-down mark carries context", !!askEntry && askEntry.ask.drive >= 0 && askEntry.ask.diff < 0 && askEntry.ask.remaining >= 2);
+    check("call: a 4th-down mark carries context", !!askEntry && askEntry.ask.drive >= 0 && askEntry.ask.diff >= -9 && askEntry.ask.diff <= 3 && askEntry.ask.quarter === 4
+      && askEntry.ask.spot >= 1 && askEntry.ask.toGo >= 1 && askEntry.ask.toGo <= 6 && (askEntry.ask.canKick || askEntry.ask.canPunt) && askEntry.ask.goPct > 0);
     check("call: 4th-down mark is the user's offense; ice marks are defense",
       askEntry.off === userId &&
       myGame.log.every(d => !d.ask || d.ask.type === "ice" ? true : d.off === userId || !d.ask));

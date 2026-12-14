@@ -282,6 +282,12 @@ export const sfx = {
     tone(c, { dur: 0.6, freq: 659, type: "triangle", gain: 0.2, delay: 0.45 });
     tone(c, { dur: 0.8, freq: 784, type: "triangle", gain: 0.18, delay: 0.75 });
   },
+  // Coach's Call: two rising pings — the game has stopped and wants a decision
+  count() {
+    const c = ac(); if (!c || muted) return;
+    tone(c, { dur: 0.12, freq: 660, type: "triangle", gain: 0.16 });
+    tone(c, { dur: 0.2, freq: 880, type: "triangle", gain: 0.18, delay: 0.14 });
+  },
   tick() {
     const c = ac(); if (!c || muted) return;
     tone(c, { dur: 0.05, freq: 700, type: "sine", gain: 0.08 });

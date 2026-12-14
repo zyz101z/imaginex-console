@@ -22,7 +22,7 @@ await page.click('#b-ach'); await wait(200); await shot('m2_medals');
 ok(await page.evaluate(() => document.querySelectorAll('.achgrid .ach').length === 20), 'medals list has 20 entries'); await page.click('#modal .x'); await wait(100);
 // leaderboards (the static test server has no API, so both boards must fall back to the 'unavailable' line)
 await page.click('#b-lb'); await wait(700); await shot('m2b_leaderboards');
-ok(await page.evaluate(() => document.querySelectorAll('#modal .lb').length === 2 && /unavailable/.test(document.querySelector('#lb-daily').textContent) && /unavailable/.test(document.querySelector('#lb-endless').textContent)), 'leaderboard screen shows both boards and survives a missing server');
+ok(await page.evaluate(() => document.querySelectorAll('#modal .lb').length === 3 && /unavailable/.test(document.querySelector('#lb-stars').textContent) && /unavailable/.test(document.querySelector('#lb-daily').textContent) && /unavailable/.test(document.querySelector('#lb-endless').textContent)), 'leaderboard screen shows all three boards and survives a missing server');
 await page.click('#modal .x'); await wait(100);
 // veteran rank shows in the tower popup and on the map
 await page.evaluate(() => window.__eh.startLevel(0, 'normal')); await wait(300);
@@ -70,4 +70,17 @@ ok(await page.evaluate(() => /Play Again/.test(document.querySelector('#b-daily'
 // endless also drafts
 await page.evaluate(() => window.__eh.startLevel(0, 'endless')); await wait(300);
 ok(await page.evaluate(() => window.__eh.world.draftEvery === 3 && window.__eh.world.heroType === 'ranger'), 'endless uses boon drafts and the chosen hero');
+// campaign stars board, with a stand-in score server: posts the star total once per new total and shows the rows
+const posts = []; let rows = []; await page.setRequestInterception(true);
+page.on('request', (r) => { if (!r.url().includes('/api/leaderboard')) return r.continue(); if (r.method() === 'POST') { const b = JSON.parse(r.postData()); posts.push(b); if (b.gameId === 'last-bastion-stars') rows = [{ nickname: 'Zed', score: 40 }, { nickname: b.nickname, score: b.score }]; return r.respond({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); } r.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(r.url().includes('last-bastion-stars') ? rows : []) }); });
+await page.evaluate(() => { localStorage.setItem('imaginex_profile', JSON.stringify({ nickname: 'Tester' })); const s = window.__eh.save; s.levels = {}; for (let i = 0; i < 4; i++) s.levels[i] = { stars: 3, heroic: i === 0, best: 0 }; window.__eh.show('title'); window.__eh.show('map'); }); await wait(300);
+let sp = posts.filter((p) => p.gameId === 'last-bastion-stars');
+ok(sp.length === 1 && sp[0].score === 13 && sp[0].nickname === 'Tester', 'opening the map posts existing stars (12 + 1 Hard Mode): ' + JSON.stringify(sp));
+await page.evaluate(() => { window.__eh.show('title'); window.__eh.show('map'); }); await wait(300);
+ok(posts.filter((p) => p.gameId === 'last-bastion-stars').length === 1, 'the same total is not posted twice');
+await page.evaluate(() => { window.__eh.startLevel(4, 'normal'); const w = window.__eh.world; w.state = 'won'; w.ev({ k: 'won' }); }); await wait(2500);
+sp = posts.filter((p) => p.gameId === 'last-bastion-stars');
+ok(sp.length === 2 && sp[1].score > 13, 'winning a campaign level posts the new total: ' + JSON.stringify(sp.map((p) => p.score)));
+await page.evaluate(() => { document.querySelector('#modal').classList.remove('on'); window.__eh.show('map'); }); await wait(300); await page.click('#b-lb'); await wait(700); await shot('m6_stars_board');
+ok(await page.evaluate(() => { const b = document.querySelector('#lb-stars'); return b.querySelectorAll('div').length === 2 && /Zed/.test(b.textContent) && b.querySelector('.me') && /Tester/.test(b.querySelector('.me').textContent); }), 'the campaign board lists the rows and highlights me');
 console.log(`${pass} passed, ${fail} failed`); console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors'); await browser.close(); process.exit(fail || errors.length ? 1 : 0);

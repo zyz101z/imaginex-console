@@ -14,6 +14,7 @@ const tmp = { x: 0, y: 0, dx: 0, dy: 0 };
 let UID = 1;
 
 // Veteran ranks: a tower earns a rank at each kill count, each rank adds VET_BONUS damage. Lost when the tower is sold.
+export const DMG_SHOW = 32; // direct hits at least this big get a floating number (render only)
 export const VET_KILLS = [10, 30, 70], VET_BONUS = 0.04, VET_NAMES = ['', 'Bronze', 'Silver', 'Gold'];
 export class World {
   constructor(level, opts = {}) {
@@ -45,6 +46,7 @@ export class World {
     this.events = [];
     this.stats = { kills: 0, leaked: 0, earned: 0, spent: 0, bossKills: 0 };
     this.seen = new Set();
+    this.blast = null; this.blastBy = ''; // centre / kind of the explosion being resolved (render-only detail on events)
     this.src = null; // tower currently dealing damage (for per-tower kill / damage stats)
     // The Commander: one hero on the road, moved by the player, respawns after a delay. Off by default (tests / bot).
     this.hero = null; this.heroDeadT = 0; this.heroLvl = Math.max(1, Math.min(10, opts.heroLevel || 1)); this.heroStats = { kills: 0 }; this.heroType = HEROES[opts.heroType] ? opts.heroType : 'knight'; this.heroShooter = { id: 'hero', def: { dtype: HEROES[this.heroType].dtype || 'phys' }, kills: 0, dmgDone: 0 };
@@ -270,10 +272,12 @@ export class World {
     if (dtype === 'phys') m = 1 - (opt && opt.ignoreArmor ? 0 : Math.max(0, e.armor - (e.shredT > 0 ? e.shred : 0)));
     else if (dtype === 'magic') m = 1 - e.mres;
     if (e.vulnT > 0) m *= 1 + e.vuln;
-    let d = amt * m;
-    if (this.src && this.mods.crit > 0 && this.rng() < this.mods.crit) { d *= 2; this.ev({ k: 'hit', fx: 'crit', x: e.x, y: e.y - 14, crit: true }); }
+    let d = amt * m, crit = !!(opt && opt.crit);
+    if (this.src && this.mods.crit > 0 && this.rng() < this.mods.crit) { d *= 2; crit = true; this.ev({ k: 'hit', fx: 'crit', x: e.x, y: e.y - 14, crit: true }); }
     if (this.src) this.src.dmgDone += Math.min(d, Math.max(0, e.hp + (e.shield || 0)));
+    const shown = d;
     if (e.shield > 0) { const ab = Math.min(e.shield, d); e.shield -= ab; d -= ab; if (e.shield <= 0) this.ev({ k: 'wardbreak', x: e.x, y: e.y }); }
+    if (shown >= DMG_SHOW || crit) this.ev({ k: 'dmg', x: e.x, y: e.y, h: e.def.scale, fly: !!e.def.flying, n: Math.round(shown), crit, magic: dtype === 'magic', spell: this.blastBy === 'meteor' });
     e.hp -= d; e.hitT = 0.1;
     if (this.mods.execute > 0 && !e.def.boss && e.hp > 0 && e.hp < e.maxhp * this.mods.execute) e.hp = 0;
     if (e.hp <= 0) this.kill(e);
@@ -290,7 +294,10 @@ export class World {
     let g = e.def.bounty * (1 + this.mods.bounty);
     for (const t of this.towers) if (t.spec === 1 && t.s.tithe && Math.hypot(t.x - e.x, t.y - e.y) <= this.range(t)) { g *= 1 + t.s.tithe; break; }
     g = Math.round(g); this.gold += g; this.stats.earned += g; this.stats.kills++; if (e.def.boss) this.stats.bossKills++;
-    this.ev({ k: 'die', x: e.x, y: e.y, type: e.type, gold: g, boss: !!e.def.boss, flying: !!e.def.flying, face: e.dx < -0.05 ? -1 : 1 });
+    { const k = this.src, bl = this.blast; // how it died: render-only detail for the death animation
+      this.ev({ k: 'die', x: e.x, y: e.y, type: e.type, gold: g, boss: !!e.def.boss, flying: !!e.def.flying, face: e.dx < -0.05 ? -1 : 1,
+        by: this.blastBy || (k ? k.id : ''), sx: bl ? bl.x : k && k.x !== undefined ? k.x : e.x - e.dx, sy: bl ? bl.y : k && k.y !== undefined ? k.y : e.y - e.dy,
+        st: (e.frozenT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.poisonT > 0 ? 4 : 0) | (e.slowT > 0 ? 8 : 0) }); }
     if (e.def.split) for (let i = 0; i < e.def.split.n; i++) { const c = this.spawn(e.def.split.type, e.path, Math.max(0, e.dist - i * 9 + 6)); c.off = e.off + (i - (e.def.split.n - 1) / 2) * 10; this.place(c); }
     if (e.poisonT > 0 && e.plague) this.clouds.push({ x: e.x, y: e.y, r: e.plague.radius * 0.8, t: 2.5, tick: 0, s: e.plague, mul: e.plagueMul || 1, owner: e.poisonBy || null });
     if (e.burnT > 0 && e.wildfire) {
@@ -472,7 +479,7 @@ export class World {
           this.projs.splice(i, 1);
           const e = p.tg; if (!e || e.dead) continue;
           const s = p.s; let dmg = p.dmg, crit = false, opt = null;
-          if (s.crit && this.rng() < s.crit) { dmg *= s.critMul; crit = true; opt = { ignoreArmor: true }; }
+          if (s.crit && this.rng() < s.crit) { dmg *= s.critMul; crit = true; opt = { ignoreArmor: true, crit: true }; }
           if (s.vuln) { e.vuln = Math.max(e.vuln, s.vuln); e.vulnT = Math.max(e.vulnT, s.vulnT); }
           if (s.slow) this.applySlow(e, s.slow, s.slowT);
           this.ev({ k: 'hit', fx: p.fx, x: e.x, y: p.ty, crit });
@@ -483,7 +490,7 @@ export class World {
       } else {
         p.life -= dt; const u = 1 - Math.max(0, p.life) / p.ft;
         p.x = p.sx + (p.tx - p.sx) * u; p.y = p.sy + (p.ty - p.sy) * u - Math.sin(u * Math.PI) * 70;
-        if (p.life <= 0) { this.projs.splice(i, 1); this.src = p.t; this.land(p); this.src = null; }
+        if (p.life <= 0) { this.projs.splice(i, 1); this.src = p.t; this.blast = { x: p.tx, y: p.ty }; this.land(p); this.src = null; this.blast = null; }
       }
     }
   }
@@ -544,8 +551,9 @@ export class World {
     for (let i = this.meteors.length - 1; i >= 0; i--) {
       const m = this.meteors[i]; m.t -= dt;
       if (m.t <= 0) {
-        this.meteors.splice(i, 1); this.ev({ k: 'boom', x: m.x, y: m.y, r: m.r, fx: 'meteor' });
+        this.meteors.splice(i, 1); this.ev({ k: 'boom', x: m.x, y: m.y, r: m.r, fx: 'meteor' }); this.blast = m; this.blastBy = 'meteor';
         for (const e of this.enemies) { if (e.dead) continue; const d = Math.hypot(e.x - m.x, e.y - m.y); if (d < m.r + e.def.radius) { this.damage(e, m.dmg * (e.def.boss ? 2 : 1) * (d < m.r * 0.5 ? 1 : 0.65), 'true'); if (!e.dead) this.setBurn(e, m.dmg * 0.06, 3); } }
+        this.blast = null; this.blastBy = '';
       }
     }
   }

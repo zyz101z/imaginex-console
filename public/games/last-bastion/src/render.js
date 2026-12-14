@@ -10,7 +10,7 @@ export const SPRITES = ['t_archer', 't_cannon', 't_mage', 't_frost', 't_storm', 
   'p_obelisk', 'p_thorns', 'p_bones', 'p_darkcrystal',
   ...['archer', 'cannon', 'barracks', 'mage', 'frost', 'poison', 'ballista', 'storm', 'flame', 'shrine'].flatMap((t) => [`m_${t}_0`, `m_${t}_1`]),
   'p_oak', 'p_pine', 'p_bush', 'p_rock', 'p_snowpine', 'p_icerock', 'p_deadtree', 'p_lavarock', 'p_mushroom', 'p_swamptree', 'p_ruin', 'p_plot', 'p_gate', 'p_cave'];
-export const JPGS = ['bg_title', 'bg_map5', 'tex_grass', 'tex_snow', 'tex_ash', 'tex_swamp', 'tex_dread', 'tex_path'];
+export const JPGS = ['bg_title', 'bg_world', 'tex_grass', 'tex_snow', 'tex_ash', 'tex_swamp', 'tex_dread', 'tex_path'];
 export function loadAssets(onProgress) {
   const all = [...SPRITES.map((s) => [s, `sprites/${s}.png`]), ...JPGS.map((s) => [s, `sprites/${s}.jpg`])];
   let done = 0;
@@ -30,6 +30,17 @@ function seamless(im, size) {
 const KICK = { cannon: 7, ballista: 6, archer: 2, mage: 1.5, frost: 1.5, poison: 3, storm: 2 };
 const FLASH = { mage: '#d8baff', frost: '#cdf5ff', storm: '#fff7b8', poison: '#c8ffa8', flame: '#ffd27a', shrine: '#fff2a8' };
 const GLOWS = { mage: 'rgba(185,140,255,', frost: 'rgba(160,232,255,', storm: 'rgba(255,238,120,', poison: 'rgba(140,255,110,', flame: 'rgba(255,150,60,', shrine: 'rgba(255,233,160,' };
+const BANNER = { archer: '#3f8f3a', cannon: '#b03a2e', barracks: '#2f62b8', mage: '#7a3fc0', frost: '#3aa6c8', poison: '#5c9a22', ballista: '#8a5a2a', storm: '#c9a21a', flame: '#d2601c', shrine: '#e8dcae' };
+const VET_COL = ['#d98a4a', '#c3d0de', '#ffd84a'];
+// How a monster dies depends on what killed it (render only).
+const DEATH_T = { fall: 0.62, knock: 0.95, ash: 0.8, shatter: 0.62, dissolve: 0.8, zap: 0.55, arcane: 0.5 };
+const DEATH_BY = { cannon: 'knock', ballista: 'knock', meteor: 'ash', storm: 'zap', mage: 'arcane', shrine: 'arcane', frost: 'shatter', poison: 'dissolve', flame: 'ash' };
+export function deathMode(e, def) {
+  if (e.st & 1) return 'shatter';
+  if (DEATH_BY[e.by]) return DEATH_BY[e.by];
+  if (e.st & 2) return 'ash'; if (e.st & 4) return 'dissolve';
+  return def.ghost ? 'arcane' : 'fall';
+}
 const ES = 1.22; // on-screen enemy size multiplier
 const tintCache = new Map();
 function tinted(id, color, alpha) {
@@ -47,9 +58,9 @@ export class Renderer {
   constructor(canvas) {
     this.cv = canvas; this.ctx = canvas.getContext('2d');
     this.parts = []; this.fx = []; this.texts = []; this.shake = 0; this.flash = 0; this.flashCol = '#f00'; this.t = 0; this.banner = null;
-    this.bg = null; this.over = []; this.amb = []; this.biome = ''; this.decals = [];
+    this.bg = null; this.over = []; this.amb = []; this.biome = ''; this.decals = []; this.nums = [];
   }
-  reset() { this.decals.length = 0; this.parts.length = 0; this.fx.length = 0; this.texts.length = 0; this.shake = 0; this.flash = 0; this.banner = null; }
+  reset() { this.nums.length = 0; this.decals.length = 0; this.parts.length = 0; this.fx.length = 0; this.texts.length = 0; this.shake = 0; this.flash = 0; this.banner = null; }
 
   // ---------------------------------------------------------------- backdrop
   buildLevel(world) {
@@ -128,6 +139,101 @@ export class Renderer {
   burst(x, y, a, spread, n, col, o = {}) {
     for (let i = 0; i < n; i++) { const an = a + (Math.random() - 0.5) * spread, sp = (o.sp || 160) * (0.4 + Math.random() * 0.8); this.parts.push({ x, y, vx: Math.cos(an) * sp, vy: Math.sin(an) * sp * 0.8, life: 0, max: (o.life || 0.3) * (0.6 + Math.random() * 0.7), size: (o.size || 3) * (0.6 + Math.random() * 0.8), col, grav: o.grav ?? 0, add: o.add !== false, grow: o.grow || 0, ramp: o.ramp }); }
   }
+  // floating damage number: bigger hits are bigger, crits are orange with a "!", magic is violet, spells are amber
+  num(e) {
+    const ns = this.nums;
+    if (ns.length >= 26) { const i = ns.findIndex((n) => !n.crit); if (i < 0 && !e.crit) return; ns.splice(Math.max(0, i), 1); }
+    const size = Math.min(21, 12 + e.n / 26) + (e.crit ? 5 : 0);
+    ns.push({ x: e.x + (Math.random() - 0.5) * 22, y: e.y - e.h * ES - (e.fly ? 34 : 0) - 2 - Math.random() * 8, vx: (Math.random() - 0.5) * 26, s: e.n + (e.crit ? '!' : ''), size, crit: e.crit, col: e.crit ? '#ff8a3c' : e.spell ? '#ffc14a' : e.magic ? '#dcc0ff' : '#ffffff', life: 0, max: e.crit ? 0.95 : 0.7 });
+  }
+  corpse(e, d) {
+    const mode = deathMode(e, d), h = d.scale * ES, w = h * 0.7, z = d.flying ? 34 : 0, cy = e.y - z - h * 0.5;
+    const c = { k: 'corpse', mode, type: e.type, x: e.x, y: e.y, z, face: e.face, t: 0, max: DEATH_T[mode], rot: 0, vx: 0, vy: 0, vz: 0, spin: 0, seed: Math.random() * 9 };
+    if (mode === 'knock') {
+      const dx = e.x - e.sx, dy = e.y - e.sy, L = Math.hypot(dx, dy) || 1, sp = 250 * Math.max(0.45, Math.min(1.3, 46 / d.scale));
+      c.vx = dx / L * sp; c.vy = dy / L * sp * 0.55; c.vz = 190 + Math.random() * 90; c.spin = (dx >= 0 ? 1 : -1) * (5 + Math.random() * 5);
+      this.puff(e.x, cy, 6, '#9a2f2f', { sp: 110, size: 3, grav: 300, life: 0.5 }); this.puff(e.x, e.y - 4, 5, '#cbbfa6', { sp: 70, size: 5, life: 0.4 });
+    } else if (mode === 'fall') {
+      this.puff(e.x, cy, 5, '#9a2f2f', { sp: 70, size: 3, grav: 260, life: 0.5 }); this.puff(e.x, e.y - 6, 6, '#e9e2d0', { sp: 70, size: 4, life: 0.4 });
+    } else if (mode === 'ash') {
+      this.burst(e.x, cy, -1.57, 6.3, 12, '#ffb04a', { sp: 150, size: 5, life: 0.45, ramp: 'fire' }); this.glow(e.x, cy, h * 0.9, '#ff9a3c', 0.22); this.decal(e.x, e.y + 1, w * 0.5, 'rgba(20,12,8,', 7, 0.45);
+    } else if (mode === 'shatter') {
+      this.fx.push({ k: 'shards', x: e.x, y: cy, r: h * 0.85, t: 0, max: 0.32, seed: c.seed }); this.glow(e.x, cy, h, '#bff3ff', 0.2);
+      this.burst(e.x, cy, 0, 6.3, 12, '#e6fbff', { sp: 210, size: 2.6, life: 0.4, grav: 380 }); this.decal(e.x, e.y + 1, w * 0.5, 'rgba(190,240,255,', 3, 0.13);
+    } else if (mode === 'dissolve') {
+      this.burst(e.x, cy, -1.57, 2.6, 9, '#8dff6a', { sp: 150, size: 3.2, life: 0.5, grav: 520, add: false }); this.decal(e.x, e.y + 1, w * 0.6, 'rgba(96,190,60,', 6, 0.4);
+    } else if (mode === 'zap') {
+      this.burst(e.x, cy, 0, 6.3, 10, '#fff3a0', { sp: 240, size: 2.4, life: 0.25 }); this.glow(e.x, cy, h * 0.9, '#fff7b8', 0.16); this.decal(e.x, e.y + 1, w * 0.4, 'rgba(20,12,8,', 4, 0.35);
+    } else {
+      this.fx.push({ k: 'ring', x: e.x, y: cy, r: h * 0.6, t: 0, max: 0.3, col: '#d8baff' }); this.puff(e.x, cy, 10, '#c79bff', { sp: 60, up: 70, size: 3, life: 0.6, add: true });
+    }
+    this.fx.push(c);
+  }
+  drawCorpse(g, f, u, dt) {
+    const d = ENEMIES[f.type], im = IMG[d.sprite]; if (!ok(im)) return;
+    const h = d.scale * ES, w = h * im.width / im.height, m = f.mode, fade = (from) => Math.max(0, Math.min(1, (1 - u) / (1 - from)));
+    if (f.z > 0 && (m === 'fall' || m === 'knock' || m === 'dissolve') || m === 'knock') {
+      f.vz -= 900 * dt; f.z += f.vz * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.spin * dt;
+      if (f.z <= 0) { f.z = 0; if (m === 'knock' && !f.down) { f.down = true; f.vx *= 0.2; f.vy *= 0.2; f.vz = 0; f.spin = 0; f.rot = (f.rot >= 0 ? 1 : -1) * 1.5; this.puff(f.x, f.y, 6, '#cbbfa6', { sp: 80, size: 5, life: 0.4 }); } else if (m !== 'knock' && !f.down) { f.down = true; this.puff(f.x, f.y, 5, '#cbbfa6', { sp: 70, size: 5, life: 0.35 }); } }
+    }
+    g.save(); g.translate(f.x, f.y - f.z);
+    if (m === 'fall') {
+      const a = Math.min(1, f.t / 0.2), ez = 1 - (1 - a) * (1 - a);
+      g.globalAlpha = fade(0.55); g.scale(f.face, 1); g.rotate(-1.42 * ez); g.drawImage(u > 0.12 ? im : tinted(d.sprite, '#ffffff', 0.6), -w / 2, -h, w, h);
+    } else if (m === 'knock') {
+      g.fillStyle = `rgba(0,0,0,${0.25 * fade(0.6)})`; g.beginPath(); g.ellipse(0, f.z, w * 0.34, w * 0.11, 0, 0, 7); g.fill();
+      g.globalAlpha = fade(0.62); g.translate(0, -h * 0.42); g.rotate(f.rot); g.scale(f.face, 1); g.drawImage(f.t < 0.08 ? tinted(d.sprite, '#ffffff', 0.6) : im, -w / 2, -h / 2, w, h);
+    } else if (m === 'ash') {
+      const dark = tinted(d.sprite, '#17100b', 0.94); g.scale(f.face, 1);
+      if (u < 0.28) { g.drawImage(tinted(d.sprite, '#ff8a2e', 0.55), -w / 2, -h, w, h); g.globalAlpha = u / 0.28; g.drawImage(dark, -w / 2, -h, w, h); }
+      else {
+        const v = 1 - (u - 0.28) / 0.72; g.drawImage(dark, 0, im.height * (1 - v), im.width, im.height * v, -w / 2, -h * v, w, h * v);
+        if (dt > 0) { this.parts.push({ x: f.x + (Math.random() - 0.5) * w * 0.7, y: f.y - f.z - h * v, vx: (Math.random() - 0.5) * 30, vy: 10, life: 0, max: 0.5, size: 2.6, col: '#2a211b', grav: 260, add: false }); if (Math.random() < 0.4) this.parts.push({ x: f.x + (Math.random() - 0.5) * w * 0.6, y: f.y - f.z - h * v, vx: (Math.random() - 0.5) * 20, vy: -50, life: 0, max: 0.6, size: 2.2, col: '#ff9a3c', grav: -40, add: true }); }
+      }
+    } else if (m === 'shatter') {
+      const ice = tinted(d.sprite, '#bfefff', 0.78);
+      if (f.t < 0.08) { g.scale(f.face, 1); g.drawImage(tinted(d.sprite, '#ffffff', 0.85), -w / 2, -h, w, h); }
+      else {
+        const tt = f.t - 0.08, iw = im.width / 3, ih = im.height / 3; g.globalAlpha = Math.max(0, 1 - u * u * 1.1);
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+          const i = r * 3 + c, cx = (c - 1) * f.face, vx = cx * 85 + Math.sin(f.seed + i * 2.1) * 45, vy = (r - 1) * 60 - 90 + Math.cos(f.seed + i * 1.7) * 30;
+          const px = cx * w / 3 + vx * tt, py = -h + (r + 0.5) * h / 3 + vy * tt + 520 * tt * tt;
+          g.save(); g.translate(px, Math.min(py, f.z - 2)); g.rotate(Math.sin(f.seed + i) * 5 * tt); g.scale(f.face, 1); g.drawImage(ice, c * iw, r * ih, iw, ih, -w / 6, -h / 6, w / 3, h / 3); g.restore();
+        }
+      }
+    } else if (m === 'dissolve') {
+      g.globalAlpha = 1 - u * u; g.scale(f.face * (1 + u * 0.55), 1 - u * 0.9); g.drawImage(tinted(d.sprite, '#4fd23a', 0.3 + u * 0.5), -w / 2, -h, w, h);
+      if (dt > 0 && Math.random() < 0.5) this.parts.push({ x: f.x + (Math.random() - 0.5) * w * 0.8, y: f.y - f.z - Math.random() * h * (1 - u) * 0.6, vx: 0, vy: -34, life: 0, max: 0.5, size: 2.8, col: '#9dff7a', grav: -20, add: false });
+    } else if (m === 'zap') {
+      const fl = f.t < 0.2; g.scale(f.face, 1);
+      if (fl) { g.translate(Math.sin(f.t * 190) * 2.5, 0); g.drawImage(tinted(d.sprite, ((f.t * 24) | 0) % 2 ? '#0c0c14' : '#fffbd0', 0.92), -w / 2, -h, w, h); }
+      else { const q = (f.t - 0.2) / (f.max - 0.2); g.globalAlpha = 1 - q; g.scale(1 - q * 0.12, 1 - q * 0.3); g.drawImage(tinted(d.sprite, '#0c0c14', 0.92), -w / 2, -h, w, h); if (dt > 0 && Math.random() < 0.3) this.parts.push({ x: f.x + (Math.random() - 0.5) * w * 0.6, y: f.y - f.z - h * 0.6, vx: 0, vy: -30, life: 0, max: 0.5, size: 3, col: '#5a5560', grav: -10, add: false, grow: 5 }); }
+    } else {
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = (1 - u) * 0.95; g.translate(0, -u * 28); g.scale(f.face * (1 - u * 0.78), 1 + u * 0.7); g.drawImage(tinted(d.sprite, '#c79bff', 0.7), -w / 2, -h, w, h);
+    }
+    g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  }
+  // a cloth banner hanging from a short bracket; k = how far it has unrolled (0-1)
+  cloth(g, x, y, col, ph, k, gold) {
+    const sw = Math.sin(this.t * 2.1 + ph) * 1.8, wd = 11, ht = 24 * k;
+    g.strokeStyle = '#2a1a08'; g.lineWidth = 3.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - wd / 2 - 2, y); g.lineTo(x + wd / 2 + 2, y); g.stroke(); g.strokeStyle = gold ? '#ffd84a' : '#b9925a'; g.lineWidth = 1.6; g.stroke(); g.lineCap = 'butt';
+    if (ht < 2) return;
+    g.beginPath(); g.moveTo(x - wd / 2, y + 1); g.lineTo(x + wd / 2, y + 1); g.lineTo(x + wd / 2 + sw, y + ht * 0.8); g.lineTo(x + sw * 1.25, y + ht); g.lineTo(x - wd / 2 + sw, y + ht * 0.8); g.closePath();
+    g.fillStyle = col; g.fill(); g.lineWidth = 1.4; g.lineJoin = 'round'; g.strokeStyle = gold ? '#ffd84a' : 'rgba(30,16,6,0.9)'; g.stroke(); g.lineJoin = 'miter';
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x - wd / 2 + 1, y + 2, 3, ht * 0.62);
+    if (k > 0.7) { g.fillStyle = gold ? '#ffe58a' : 'rgba(255,240,200,0.9)'; g.beginPath(); g.arc(x + sw * 0.55, y + ht * 0.44, 2.3, 0, 7); g.fill(); }
+  }
+  // veteran pennant flying from a pole on the tower top
+  pennant(g, x, y0, rank, ph) {
+    const col = VET_COL[rank - 1], y1 = y0 - 26, len = 15 + rank * 4, wv = Math.sin(this.t * 5 + ph), wv2 = Math.sin(this.t * 5 + ph - 1.1);
+    g.lineCap = 'round'; g.strokeStyle = '#2a1a08'; g.lineWidth = 3.6; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y1); g.stroke(); g.strokeStyle = '#a8845a'; g.lineWidth = 1.6; g.stroke(); g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(x + 1, y1 + 1); g.quadraticCurveTo(x + len * 0.5, y1 + 1 + wv * 3, x + len, y1 + 7 + wv2 * 2.5); g.quadraticCurveTo(x + len * 0.5, y1 + 12 + wv * 3, x + 1, y1 + 12); g.closePath();
+    g.fillStyle = col; g.fill(); g.strokeStyle = '#2a1a08'; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke(); g.lineJoin = 'miter';
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.moveTo(x + 2, y1 + 3); g.quadraticCurveTo(x + len * 0.4, y1 + 3 + wv * 2.4, x + len * 0.7, y1 + 6 + wv2 * 2); g.lineTo(x + 2, y1 + 6); g.fill();
+    g.strokeStyle = 'rgba(42,26,8,0.75)'; g.lineWidth = 1.3; for (let k = 0; k < rank; k++) { g.beginPath(); g.moveTo(x + 4 + k * 3.4, y1 + 2.5); g.lineTo(x + 4 + k * 3.4, y1 + 10.5); g.stroke(); }
+    g.fillStyle = '#2a1a08'; g.beginPath(); g.arc(x, y1 - 1, 3.2, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(x, y1 - 1, 2, 0, 7); g.fill();
+    if (rank === 3 && Math.random() < 0.06) this.parts.push({ x: x + Math.random() * len, y: y1 + 6, vx: 10, vy: -12, life: 0, max: 0.5, size: 1.8, col: '#fff2a8', grav: 0, add: true });
+  }
   text(x, y, s, col = '#ffe07a', size = 16) { this.texts.push({ x, y, s, col, size, life: 0, max: 1.1 }); }
   consume(world, sfx, hooks) {
     const ev = world.events;
@@ -148,7 +254,8 @@ export class Renderer {
           else if (e.fx === 'poison') { this.glow(mx, my, 28, '#8dff6a', 0.18); this.burst(mx, my, -1.57, 1.6, 6, '#a6ff7a', { sp: 90, size: 3, life: 0.4, grav: 320, add: false }); }
           sfx('shot_' + e.fx); break;
         }
-        case 'hit': if (e.crit) { this.text(e.x, e.y - 18, 'CRIT!', '#ff7a4a', 17); this.glow(e.x, e.y, 30, '#ffb07a', 0.16); this.burst(e.x, e.y, 0, 6.3, 8, '#ffd0a0', { sp: 200, size: 2.6, life: 0.25 }); } if (e.fx === 'mage') { this.glow(e.x, e.y, 26, '#c79bff', 0.16); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, max: 0.22, col: '#d8baff' }); this.puff(e.x, e.y, 7, '#c79bff', { sp: 90, size: 3, life: 0.3, add: true }); } else this.puff(e.x, e.y, 3, '#fff1c2', { sp: 80, size: 2.6, life: 0.2 }); break;
+        case 'dmg': this.num(e); break;
+        case 'hit': if (e.crit) { this.glow(e.x, e.y, 30, '#ffb07a', 0.16); this.burst(e.x, e.y, 0, 6.3, 8, '#ffd0a0', { sp: 200, size: 2.6, life: 0.25 }); } if (e.fx === 'mage') { this.glow(e.x, e.y, 26, '#c79bff', 0.16); this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, max: 0.22, col: '#d8baff' }); this.puff(e.x, e.y, 7, '#c79bff', { sp: 90, size: 3, life: 0.3, add: true }); } else this.puff(e.x, e.y, 3, '#fff1c2', { sp: 80, size: 2.6, life: 0.2 }); break;
         case 'boom': {
           const col = { cannon: '#ffb347', frost: '#a8ecff', poison: '#7dff6a', meteor: '#ff7b2e', fire: '#ff9a3c' }[e.fx] || '#ffb347';
           this.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, max: e.fx === 'meteor' ? 0.55 : 0.35, col, fill: true });
@@ -189,9 +296,8 @@ export class Renderer {
         case 'boss': this.banner = { s: e.name.toUpperCase(), t: 0, boss: true, small: true }; sfx('bosshorn'); if (hooks.duck) hooks.duck(2200); break;
         case 'rally': this.fx.push({ k: 'ring', x: e.x, y: e.y, r: 34, t: 0, max: 0.4, col: '#9fd0ff' }); sfx('click'); break;
         case 'die': {
-          if (!e.boss) this.fx.push({ k: 'ghost', type: e.type, x: e.x, y: e.y, face: e.face, t: 0, max: 0.34 });
-          const big = e.boss ? 60 : 12; this.puff(e.x, e.y - (e.flying ? 30 : 10), big, e.boss ? '#ffcf6b' : '#e9e2d0', { sp: e.boss ? 260 : 90, size: e.boss ? 10 : 5, life: e.boss ? 1 : 0.45, add: !!e.boss });
-          this.puff(e.x, e.y - 8, 5, '#9a2f2f', { sp: 70, size: 3, grav: 260, life: 0.5 });
+          if (!e.boss) this.corpse(e, ENEMIES[e.type]);
+          else { this.puff(e.x, e.y - 10, 60, '#ffcf6b', { sp: 260, size: 10, life: 1, add: true }); this.puff(e.x, e.y - 8, 5, '#9a2f2f', { sp: 70, size: 3, grav: 260, life: 0.5 }); }
           if (e.gold) this.text(e.x, e.y - 26, '+' + e.gold, '#ffd94a', e.boss ? 26 : 14);
           if (e.boss) { this.shake = 14; this.flash = 0.5; this.flashCol = '#fff4c8'; }
           sfx(e.boss ? 'bossdie' : 'die'); if (hooks.kill) hooks.kill(e); break;
@@ -296,6 +402,12 @@ export class Renderer {
       g.globalAlpha = Math.min(1, (t.max - t.life) * 3); g.font = `900 ${t.size}px "Trebuchet MS", Verdana, sans-serif`; g.lineWidth = 3.5; g.strokeStyle = 'rgba(20,10,5,0.9)'; const y = t.y - t.life * 34;
       g.strokeText(t.s, t.x, y); g.fillStyle = t.col; g.fillText(t.s, t.x, y);
     }
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i]; n.life += dt; if (n.life > n.max) { this.nums.splice(i, 1); continue; }
+      const q = n.life / n.max, pop = 1 + Math.max(0, 1 - n.life / 0.11) * (n.crit ? 0.9 : 0.5), y = n.y - (1 - (1 - q) * (1 - q)) * (n.crit ? 34 : 24);
+      g.globalAlpha = Math.min(1, (1 - q) * 3.2); g.font = `900 ${(n.size * pop).toFixed(1)}px "Trebuchet MS", Verdana, sans-serif`; g.lineWidth = n.crit ? 4 : 3; g.strokeStyle = 'rgba(20,10,5,0.92)';
+      g.strokeText(n.s, n.x + n.vx * q, y); g.fillStyle = n.col; g.fillText(n.s, n.x + n.vx * q, y);
+    }
     g.globalAlpha = 1;
     g.restore();
     if (this.flash > 0) { this.flash -= dt; const a = Math.max(0, this.flash) * 0.9; const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.9); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, this.flashCol); g.globalAlpha = a; g.fillStyle = vg; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
@@ -318,9 +430,18 @@ export class Renderer {
     g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(t.x, by - 6, w * 0.42, w * 0.16, 0, 0, 7); g.fill();
     if (t.spec >= 0) { g.strokeStyle = `rgba(255,196,70,${0.55 + 0.25 * Math.sin(this.t * 3 + t.x)})`; g.lineWidth = 3; g.beginPath(); g.ellipse(t.x, by - 8, Math.min(58, w * 0.6), Math.min(58, w * 0.6) * 0.42, 0, 0, 7); g.stroke(); }
     const src = t.disabledT > 0 ? tinted(spr, '#20242c', 0.6) : im;
+    if (t._gl !== lvl) { if (t._gl !== undefined) t._glT = this.t; t._gl = lvl; } // rank changed: unroll the new banner
+    const unroll = t._glT ? Math.min(1, (this.t - t._glT) / 0.45) : 1, bcol = BANNER[t.id] || '#888', bx = Math.min(30, w * 0.34), byy = by - h * 0.56;
     const kick = t.recoil > 0 ? t.recoil * (KICK[t.id] || 1.5) : 0, kx = -Math.cos(t.aim) * kick, ky = -Math.sin(t.aim) * kick * 0.5;
+    if (t.vet > 0) this.pennant(g, t.x + kx - w * 0.07, by + ky - h * 0.93, t.vet, t.x);
     g.drawImage(src, t.x + kx - (w * (1 + sq)) / 2, by + ky - h * (1 - sq), w * (1 + sq), h * (1 - sq));
     if (t.flash > 0) { g.globalAlpha = Math.min(1, t.flash) * 0.45; g.drawImage(tinted(spr, FLASH[t.id] || '#ffffff', 0.85), t.x + kx - (w * (1 + sq)) / 2, by + ky - h * (1 - sq), w * (1 + sq), h * (1 - sq)); g.globalAlpha = 1; t.flash -= this.fdt * 7; }
+    if (lvl >= 1) this.cloth(g, t.x - bx, byy, bcol, t.x, lvl === 1 ? unroll : 1, lvl >= 3);
+    if (lvl >= 2) {
+      this.cloth(g, t.x + bx, byy, bcol, t.x + 2, lvl === 2 ? unroll : 1, lvl >= 3);
+      const ty = by - h * 0.9, pr = 20 + 3 * Math.sin(this.t * 2.4 + t.x); g.globalCompositeOperation = 'lighter'; const gg = g.createRadialGradient(t.x, ty, 0, t.x, ty, pr); gg.addColorStop(0, `rgba(255,214,110,${0.42 * unroll})`); gg.addColorStop(1, 'rgba(255,214,110,0)'); g.fillStyle = gg; g.fillRect(t.x - pr, ty - pr, pr * 2, pr * 2); g.globalCompositeOperation = 'source-over';
+      if (this.fdt > 0 && Math.random() < 0.05) this.parts.push({ x: t.x + (Math.random() - 0.5) * w * 0.5, y: ty + Math.random() * 14, vx: 0, vy: -22, life: 0, max: 0.7, size: 1.9, col: '#fff2a8', grav: -6, add: true });
+    }
     const gc = GLOWS[t.id];
     if (gc && t.disabledT <= 0) { const gy = t.y - t.def.mz * (1 + lvl * 0.055), pr = 15 + lvl * 2 + 3 * Math.sin(this.t * 3 + t.x) + (t.flash > 0 ? t.flash * 12 : 0); g.globalCompositeOperation = 'lighter'; const gr = g.createRadialGradient(t.x, gy, 0, t.x, gy, pr); gr.addColorStop(0, gc + '0.55)'); gr.addColorStop(1, gc + '0)'); g.fillStyle = gr; g.fillRect(t.x - pr, gy - pr, pr * 2, pr * 2); g.globalCompositeOperation = 'source-over';
       if (t.id === 'storm' && Math.random() < 0.05) this.fx.push({ k: 'zap', pts: [{ x: t.x - 8, y: gy }, { x: t.x + (Math.random() - 0.5) * 34, y: gy - 6 + (Math.random() - 0.5) * 26 }], t: 0, max: 0.1, seed: Math.random() * 99, tiny: true });
@@ -330,7 +451,6 @@ export class Renderer {
       if (t.id === 'shrine' && ((this.t + t.x * 0.013) % 2.6) < this.fdt) this.fx.push({ k: 'ring', x: t.x, y: t.y, r: world.range(t), t: 0, max: 1.1, col: 'rgba(255,225,140,0.9)' }); }
     // rank pips
     for (let k = 0; k <= Math.min(2, lvl); k++) { g.fillStyle = '#2a1a08'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 4.6, 0, 7); g.fill(); g.fillStyle = t.spec >= 0 ? '#ff9a3c' : '#ffd84a'; g.beginPath(); g.arc(t.x - 10 + k * 10, by + 2, 3.2, 0, 7); g.fill(); }
-    if (t.vet > 0) { const vx = t.x - 27, vc = ['#e09a5a', '#e6edf5', '#ffd84a'][t.vet - 1]; g.lineCap = 'round'; g.lineJoin = 'round'; for (const [lw, col] of [[5, '#2a1a08'], [2.4, vc]]) { g.lineWidth = lw; g.strokeStyle = col; for (let k = 0; k < t.vet; k++) { const vy = by + 5 - k * 6; g.beginPath(); g.moveTo(vx - 6, vy); g.lineTo(vx, vy - 5); g.lineTo(vx + 6, vy); g.stroke(); } } g.lineCap = 'butt'; g.lineJoin = 'miter'; }
     if (t.spec >= 0) { g.font = '16px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffe58a'; g.strokeStyle = '#3a2208'; g.lineWidth = 3; g.strokeText('★', t.x + 24, by + 6); g.fillText('★', t.x + 24, by + 6); }
     // "you can afford this" arrow: green = next rank, gold = a mastery. Hidden on the selected tower and once the level is over.
     if (ui.arrows && t.disabledT <= 0 && ui.selPlot !== t.plot) {
@@ -410,6 +530,7 @@ export class Renderer {
         g.stroke(); g.strokeStyle = `rgba(255,255,255,${(1 - u) * 0.95})`; g.lineWidth = f.big ? 2.4 : 1.3; g.stroke(); g.globalCompositeOperation = 'source-over';
       } else if (f.k === 'beam') { g.globalCompositeOperation = 'lighter'; g.strokeStyle = f.col || '#c08cff'; g.globalAlpha = 1 - u * 0.7; g.lineWidth = 2 + (f.w || 1) * 2.2; g.beginPath(); g.moveTo(f.x, f.y); g.lineTo(f.tx, f.ty); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 1.4; g.stroke(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
       else if (f.k === 'bolt') { const q = Math.min(1, u * 2.2), a = Math.max(0, q - 0.35); g.lineCap = 'round'; g.strokeStyle = `rgba(255,255,255,${(1 - u) * 0.55})`; g.lineWidth = 9; g.beginPath(); g.moveTo(f.x + (f.tx - f.x) * Math.max(0, q - 0.6), f.y + (f.ty - f.y) * Math.max(0, q - 0.6)); g.lineTo(f.x + (f.tx - f.x) * q, f.y + (f.ty - f.y) * q); g.stroke(); g.strokeStyle = `rgba(70,45,22,${1 - u * 0.5})`; g.lineWidth = 4; g.beginPath(); g.moveTo(f.x + (f.tx - f.x) * a, f.y + (f.ty - f.y) * a); g.lineTo(f.x + (f.tx - f.x) * q, f.y + (f.ty - f.y) * q); g.stroke(); g.strokeStyle = `rgba(220,228,236,${1 - u * 0.5})`; g.lineWidth = 5; g.beginPath(); g.moveTo(f.x + (f.tx - f.x) * Math.max(a, q - 0.05), f.y + (f.ty - f.y) * Math.max(a, q - 0.05)); g.lineTo(f.x + (f.tx - f.x) * q, f.y + (f.ty - f.y) * q); g.stroke(); }
+      else if (f.k === 'corpse') this.drawCorpse(g, f, u, dt);
       else if (f.k === 'ghost') { const d = ENEMIES[f.type], im = IMG[d.sprite]; if (ok(im)) { const h = d.scale * ES * (1 - u * 0.25), w = h * im.width / im.height; g.save(); g.globalAlpha = (1 - u) * 0.85; g.translate(f.x, f.y - (d.flying ? 34 : 0) + u * 6); g.scale(f.face, 1); g.rotate(u * 0.5); g.drawImage(tinted(d.sprite, '#ffffff', 0.55), -w / 2, -h, w, h); g.restore(); } }
       else if (f.k === 'smite') { g.globalCompositeOperation = 'lighter'; const gr = g.createLinearGradient(f.x, f.y - 400, f.x, f.y); gr.addColorStop(0, 'rgba(255,240,160,0)'); gr.addColorStop(1, `rgba(255,240,160,${1 - u})`); g.fillStyle = gr; g.fillRect(f.x - 12 * (1 - u * 0.5), f.y - 400, 24 * (1 - u * 0.5), 400); g.globalCompositeOperation = 'source-over'; }
     }

@@ -16,7 +16,7 @@ Handy URL params: ?level=N (0-19) &mode=normal|heroic|endless jumps straight int
 `window.__eh` exposes the live world, save and startLevel for scripted checks.
 Headless Chrome on WSL has no emoji font, so emoji show as boxes in screenshots only.
     ... node test/browser.masteries.mjs out.png 12   # every mastery built on level index 12 + a 7 s live effects soak (fails on any page error)
-    ... node test/browser.meta.mjs out/        # 20 checks: map sidebar, Daily Challenge, boon draft, hero picker, medals
+    ... node test/browser.meta.mjs out/        # 27 checks: map sidebar, Daily Challenge, boon draft, hero picker, medals, campaign stars board (stand-in score server)
 
 More pure-logic tools:
     node test/fuzz.test.mjs [runs]   # random actions on every level in normal / hard / endless / daily; fails on exceptions, NaN, runaway counts
@@ -24,5 +24,6 @@ More pure-logic tools:
     ... node test/browser.audio.mjs            # renders all 51 sound effects offline; fails on silence, clipping or runaway length
     ... node test/browser.feel.mjs out/        # streak / flawless callouts, danger vignette, slow motion, hit-stop, interpolation, frame time under load
     ... node test/browser.stale.mjs old_audio.js  # a stale cached module must not stop the game; a real load failure must show the reload message
+    ... node test/browser.deaths.mjs out/      # death animation per damage type, damage numbers, tower banners / veteran pennants, the scrolling world map filling in (24 checks)
 
 Releasing: run `node tools/version.mjs` (bumps the version on every module through the import map in index.html). Never hand-edit ?v=.

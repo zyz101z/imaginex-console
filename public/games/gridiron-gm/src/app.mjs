@@ -172,14 +172,14 @@ function renderTop() {
     : S.phase === "draft" ? `Season ${S.seasonNum + 1} — Draft R${S.draft.slots[Math.min(S.draft.idx, S.draft.slots.length - 1)].round}`
     : `Season ${S.seasonNum} — Complete`;
   $("#topbar").innerHTML = `
-    ${logo(S.teamId, 28)} <b>${teamName(S.teamId)}</b>
-    <span class="dim">${rec(S.teamId)}</span>
-    <span class="dim tt" title="Owner goal: ${S.goal ? S.goal.text : "TBD"}. Hit your goal or job security falls — at 20% or lower after a season, you're fired.">Job: ${S.security}%</span>
+    ${logo(S.teamId, 28)} <b class="tb">${teamName(S.teamId)}</b>
+    <span class="dim tb">${rec(S.teamId)}</span>
+    <span class="dim tt tb" title="Owner goal: ${S.goal ? S.goal.text : "TBD"}. Hit your goal or job security falls — at 20% or lower after a season, you're fired.">Job: ${S.security}%</span>
     ${["offseason", "freeagency", "draft"].includes(S.phase) ?
       `<button class="mini ${S.training.length < 3 ? "warn" : ""}" onclick="__gm.goRoster()"
         title="Training camp: focuses apply when the new season starts. Click attribute numbers on the Roster to set them — don't waste your ${3 - S.training.length} open slot(s)!">🎯 Training ${S.training.length}/3</button>` : ""}
     <span class="grow"></span>
-    <span>${phaseTxt}</span>
+    <span class="phase tb">${phaseTxt}</span>
     <button id="muteBtn" class="mini mute" title="Toggle sound">${isMuted() ? "🔇" : "🔊"}</button>
     <button id="advanceBtn" class="advance">${
       S.phase === "season" ? "ADVANCE WEEK ▶" :
@@ -1378,6 +1378,7 @@ function formStrip(teamId, n = 5) {
   const last = res.slice(-n); return `<span class="form" title="Last ${last.length} games">${last.map(x => `<i class="${x}"></i>`).join("")}</span>`;
 }
 function render() {
+  if (S) document.body.classList.remove("door");
   applyTheme();
   updateMusic();
   if (S && S.phase === "offseason" && S.lastAwards && S.awardsCeremonySeason !== S.seasonNum
@@ -1402,8 +1403,7 @@ function render() {
     return;
   }
   renderTop();
-  document.querySelectorAll("nav button").forEach(b =>
-    b.classList.toggle("active", b.dataset.view === activeView));
+  syncNav();
   $("#content").innerHTML = VIEWS[activeView]();
 }
 
@@ -1453,7 +1453,9 @@ function showDecisionPanel(ctx, onPick) {
       : ctx.us > ctx.them ? `YOU LEAD <b>${ctx.us}–${ctx.them}</b>`
       : `YOU TRAIL <b>${ctx.us}–${ctx.them}</b>`);
   }
-  const spotLine = spotTxt(ctx.start, ctx.type === "ice");
+  const is4th = !ctx.type || ctx.type === "4th";
+  const spotLine = spotTxt(is4th ? ctx.spot : ctx.start, ctx.type === "ice");
+  if (is4th) chips.push(`<b>4TH &amp; ${ctx.toGo}</b>`);
   if (spotLine && ctx.type !== "twopt" && ctx.type !== "onside") chips.push(`🏈 ${spotLine}`);
   if (ctx.remaining != null) {
     chips.push(`⏱ ≈${Math.max(1, Math.round(ctx.remaining * 2.5))} min left · ${ctx.remaining} possession${ctx.remaining === 1 ? "" : "s"}`);
@@ -1472,10 +1474,13 @@ function showDecisionPanel(ctx, onPick) {
     btns = `<button data-c="ice">🧊 ICE THE KICKER<br><span>call timeout — shaken kickers miss more</span></button>
       <button data-c="hold">😤 LET THEM KICK<br><span>save the drama — no mind games</span></button>`;
   } else {
-    situation = `Crunch time — how do we play this drive?`;
-    btns = `<button data-c="go">🎲 GO FOR IT<br><span>chase the TD — no punts, boom or bust</span></button>
-      <button data-c="fg">🎯 TAKE THE POINTS<br><span>work into field-goal range</span></button>
-      <button data-c="safe">🛡️ PLAY IT SAFE<br><span>trust the defense — punt and flip the field</span></button>`;
+    // 4th down, asked when the drive has actually stalled: what you pick is what happens.
+    const at = ctx.spot >= 50 ? `their ${100 - ctx.spot}` : `your own ${ctx.spot}`;
+    const after3 = ctx.diff + 3;
+    situation = `4th &amp; ${ctx.toGo} at ${at}. It's your call, Coach.`;
+    btns = `<button data-c="go">🎲 GO FOR IT<br><span>about ${ctx.goPct}% to convert — fail and they take over right here</span></button>`
+      + (ctx.canKick ? `<button data-c="kick">🎯 KICK THE FIELD GOAL<br><span>${ctx.dist}-yard try, about ${ctx.kickPct}% — ${after3 < 0 ? "still down " + (-after3) + " if it's good" : after3 === 0 ? "ties the game" : ctx.diff < 0 ? "takes the lead" : "pads the lead"}</span></button>` : "")
+      + (ctx.canPunt ? `<button data-c="punt">🛡️ PUNT<br><span>pin them deep and trust the defense</span></button>` : "");
   }
   box.innerHTML = `<div class="dim" style="letter-spacing:2px">COACH'S CALL</div>
     <b>${situation}</b>
@@ -1486,6 +1491,22 @@ function showDecisionPanel(ctx, onPick) {
   }
   document.getElementById("ticker").insertBefore(box, document.getElementById("tickerLog"));
   sfx.count();
+}
+// What a Coach's Call led to, read off the re-simulated drive: a setup line, then the result.
+// good: true = it worked for the user, false = it did not, null = nothing to cheer or groan about.
+function callOutcome(ctx, choice, row) {
+  const t = ctx.type || "4th", f = row.fourth || {};
+  if (t === "twopt") return choice === "go2"
+    ? { setup: "💪 They line up for two", good: row.conv === "2G", out: row.conv === "2G" ? "TWO POINTS — GOOD!" : "NO GOOD — stopped short!" }
+    : { setup: "🦶 The extra point is up", good: row.points === 7 ? null : false, out: row.points === 7 ? "Extra point is good." : "MISSED the extra point!" };
+  if (t === "onside") return choice === "onside"
+    ? { setup: "🏈 Onside kick — it's bouncing, bodies everywhere", good: row.onside === "win", out: row.onside === "win" ? "RECOVERED! You keep the ball!" : "They fall on it. Short field for them." }
+    : { setup: "🦵 Kicking it deep", good: null, out: "Defense, it's on you." };
+  if (t === "ice") { const miss = row.result === "FG-MISS";
+    return { setup: choice === "ice" ? "🧊 TIMEOUT! Let him think about it" : "😤 No timeout. Here's the kick", good: miss, out: miss ? "HE MISSED IT!" : "He drills it anyway." }; }
+  if (f.call === "kick") return { setup: `🎯 The kicking unit is on. ${f.dist} yards — the kick is up`, good: row.result === "FG", out: row.result === "FG" ? "IT'S GOOD!" : "NO GOOD!" };
+  if (f.call === "punt") return { setup: "🛡️ The punt team trots on", good: null, out: f.pin != null ? `Punt is away — they start at their own ${f.pin}.` : "Punt is away." };
+  return { setup: `🎲 The offense stays on the field! 4th & ${f.toGo || ctx.toGo}`, good: !!f.good, out: f.good ? "FIRST DOWN! The drive is alive!" : "STOPPED! Turnover on downs!" };
 }
 // ~30s pacing (user decision): drive log ≈ 22-24 entries → ~1.15s each. Skippable.
 function runTicker(myGame, results, done) {
@@ -1563,12 +1584,18 @@ function runTicker(myGame, results, done) {
       KNEEL: "kneels it out. That's the ballgame.",
       SAFETY: "SAFETY!! Swallowed up in his own end zone — 2 points!",
     })[d.result] || d.result;
-    const who = d.scorer && (d.result === "TD" || d.result === "FG" || d.result === "FG-MISS")
+    // Field goals lead with the KICK distance ("50-yard field goal is GOOD — Folk"), so it cannot be confused with the
+    // drive length printed just before it (user read "42 yd drive, Field goal is GOOD" as a 42-yard kick).
+    const fgm = (d.result === "FG" || d.result === "FG-MISS") && d.scorer ? /^(.*), (\d+)-yd attempt$/.exec(d.scorer) : null;
+    const who = fgm ? ` — ${fgm[1]}` : d.scorer && (d.result === "TD" || d.result === "FG" || d.result === "FG-MISS")
       ? ` — ${d.scorer}` : "";
-    const sf = (d.onside === "win" ? "ONSIDE GAMBLE PAYS — " : d.onside === "lose" ? "onside fails, short field... " : "") +
+    const f4 = d.fourth ? (d.fourth.call === "go" ? (d.fourth.good ? `4TH & ${d.fourth.toGo} CONVERTED — ` : `4th & ${d.fourth.toGo}, they go for it — `)
+      : d.fourth.call === "kick" ? "4th down, on comes the kicker — " : "4th down — ") : "";
+    const sf = f4 + (d.onside === "win" ? "ONSIDE GAMBLE PAYS — " : d.onside === "lose" ? "onside fails, short field... " : "") +
       (d.hurry ? "HURRY-UP — " : d.milk ? "grinding clock — " : "") +
       (d.start >= 50 ? "SHORT FIELD! " : d.start <= 10 ? "backed up... " : "");
-    return `${clockTxt} · ${teamName(d.off)} — ${sf}${d.yards ? d.yards + " yd drive, " : ""}${desc}${who}`;
+    const descTxt = fgm ? (d.result === "FG" ? `${fgm[2]}-yard field goal is GOOD` : d.iced ? `ICED!! The rattled kicker pushes the ${fgm[2]}-yarder wide!` : `${fgm[2]}-yard field goal MISSES`) : desc;
+    return `${clockTxt} · ${teamName(d.off)} — ${sf}${d.yards ? d.yards + " yd drive, " : ""}${descTxt}${who}`;
   };
   const renderRow = (d) => {
     if (d.off === home) hs += d.points; else as += d.points;
@@ -1596,6 +1623,8 @@ function runTicker(myGame, results, done) {
       // then ask. 4th/2-pt/ice stay pre-reveal: their choice changes the drive.
       let revealed = null;
       if (ctx.type === "onside") revealed = renderRow(log[i++]);
+      // 4th down: put the ball where the drive stalled, so the field shows what is at stake
+      if (ctx.type === "4th" && ctx.spot != null) { bug(log[i].off, `Q${log[i].q} ${log[i].clock || ""}`); showDrive({ off: log[i].off, start: ctx.start, yards: ctx.spot - ctx.start, result: "" }); }
       showDecisionPanel(ctx, (choice) => {
         decisionsMade[ctx.drive + ":" + (ctx.type || "4th")] = choice;
         const r2 = replayUserGame(weekHooks, S.standings, coachMods, decisionsMade);
@@ -1608,7 +1637,24 @@ function runTicker(myGame, results, done) {
           // ("ONSIDE GAMBLE PAYS —") — refresh its text in place
           if (revealed && log[i - 1]) revealed.textContent = rowText(log[i - 1]);
         }
-        timer = setTimeout(step, 500);
+        // THE MOMENT: say what is happening, hold a beat, then show whether it worked. The drive's row (and its
+        // sounds) lands with the result. A follow-up call on the same drive (two-point try after a conversion
+        // touchdown, onside after a score) is left for step() to ask in its usual order.
+        const row = revealed ? log[i - 1] : log[i];
+        if (!row) { timer = setTimeout(step, 500); return; }
+        const o = callOutcome(ctx, choice, row);
+        const card = document.createElement("div");
+        card.id = "decisionBox"; card.className = "reveal";
+        card.innerHTML = `<div class="dim" style="letter-spacing:2px">COACH'S CALL</div><div class="callSetup">${o.setup}</div>`;
+        overlay.insertBefore(card, document.getElementById("tickerLog"));
+        sfx.tick();
+        timer = setTimeout(() => {
+          card.classList.add(o.good === true ? "good" : o.good === false ? "bad" : "flat");
+          card.querySelector(".callSetup").classList.remove("callSetup");
+          card.insertAdjacentHTML("beforeend", `<div class="callOut ${o.good === true ? "good" : o.good === false ? "bad" : "flat"}">${o.out}</div>`);
+          if (!revealed && !(log[i].ask && decisionsLeft > 0)) renderRow(log[i++]);
+          timer = setTimeout(() => { card.remove(); step(); }, 2000);
+        }, 1500);
       });
       return;
     }
@@ -2645,26 +2691,56 @@ function quickStart() {
   setTimeout(() => { sfx.tick(); advance(); }, 350);
 }
 function showTeamPicker() {
-  const grid = TEAMS.map(t =>
-    `<button class="pick" data-id="${t.id}" style="border-color:${t.color}">
-      ${logo(t.id, 34)} <b style="color:${t.color2 === '#FFFFFF' ? t.color : t.color2}">${t.id}</b> ${t.city} ${t.name}</button>`).join("");
-  $("#content").innerHTML = `<h2>Choose your franchise</h2>
-    <div class="coachcard" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="advance" id="quickBtn" style="margin:0">⚡ QUICK START</button>
-      <span class="dim">New here? We pick you a competitive team and kick off Week 1 right now. You'll make your first real decision after you've seen your team play.</span></div>
-    <p class="dim">…or choose your own team. Salary cap:
-      <label><input type="radio" name="capmode" value="strict" checked> Strict ($${CAP_LIMIT}M hard)</label>
-      <label><input type="radio" name="capmode" value="soft"> Soft (+15% overage allowed)</label>
-      <label><input type="radio" name="capmode" value="none"> No cap</label></p>
-    <div class="pickgrid">${grid}</div>`;
+  // Front door. Teams grouped the way a fan looks for them (conference > division); colours are a stripe, never the text,
+  // so dark-on-dark abbreviations cannot happen.
+  const tbtn = t => `<button class="tpick${t.name.length >= 10 ? " long" : ""}" data-id="${t.id}" style="--c1:${t.color};--c2:${t.color2}" title="${t.city} ${t.name}">
+      ${logo(t.id, 26)}<span><small>${t.city}</small><b>${t.name}</b></span></button>`;
+  const conf = c => `<div><h3>${c}</h3>` + ["East", "North", "South", "West"].map(d =>
+    `<div class="divname">${c} ${d}</div><div class="divrow">${TEAMS.filter(t => t.conf === c && t.div === d).map(tbtn).join("")}</div>`).join("") + `</div>`;
+  let saved = 0; for (let n = 1; n <= SLOT_COUNT; n++) if (slotSummary(n)) saved++;
+  document.body.classList.add("door"); document.body.classList.remove("navopen");
+  $("#content").innerHTML = `<div class="hero">
+      <h1>GRIDIRON <span>GM</span></h1>
+      <p class="pitch">Run a pro football franchise. Draft, trade, set the gameplan, and make the big calls on game day.</p>
+      <button class="heroBtn" id="quickBtn">⚡ QUICK START</button>
+      <div class="sub">We pick you a competitive team and kick off Week 1 right now.</div>
+      <div class="facts"><span>Free</span><span>No sign-up</span><span>All 32 teams</span><span>Saves in your browser</span></div>
+    </div>
+    <div class="pickwrap">
+      <h2>…or choose your team</h2>
+      <p class="dim" style="margin:6px 0 2px">Salary cap:
+        <label><input type="radio" name="capmode" value="strict" checked> Strict ($${CAP_LIMIT}M hard)</label>
+        <label><input type="radio" name="capmode" value="soft"> Soft (+15% overage allowed)</label>
+        <label><input type="radio" name="capmode" value="none"> No cap</label></p>
+      <div class="confs">${conf("AFC")}${conf("NFC")}</div>
+      <div class="picklinks"><button id="pickFeedback">Send feedback</button>${saved ? `<button id="pickSlots">Saved franchises (${saved})</button>` : ""}<button id="pickRestore">Restore a backup</button></div>
+    </div>`;
   $("#quickBtn").onclick = () => { sfx.tick(); quickStart(); };
-  document.querySelectorAll(".pick").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tpick").forEach(b => b.onclick = () => {
     const mode = document.querySelector("input[name=capmode]:checked").value;
     newFranchise(b.dataset.id, mode);
     activeView = "schedule";
     render();
   });
+  if ($("#pickSlots")) $("#pickSlots").onclick = () => showSlots();
+  $("#pickRestore").onclick = () => $("#exportBtn").click();
+  $("#pickFeedback").onclick = () => showFeedback();
   $("#topbar").innerHTML = "<b>GRIDIRON GM</b>";
 }
+
+// Phone tab bar: four everyday screens + "More", which slides the full menu up as a sheet.
+const MNAV_VIEWS = ["schedule", "roster", "standings", "news"];
+function syncNav() {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.view === activeView));
+  document.querySelectorAll("#mnav button[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === activeView));
+  $("#moreBtn").classList.toggle("active", !MNAV_VIEWS.includes(activeView) || document.body.classList.contains("navopen"));
+}
+document.querySelectorAll("#mnav button[data-view]").forEach(b => b.onclick = () => {
+  document.body.classList.remove("navopen"); activeView = b.dataset.view; render(); window.scrollTo(0, 0);
+});
+$("#moreBtn").onclick = () => { document.body.classList.toggle("navopen"); syncNav(); };
+document.querySelector("nav").addEventListener("click", (e) => { if (e.target.closest("button")) { document.body.classList.remove("navopen"); syncNav(); } });
+document.addEventListener("click", (e) => { if (document.body.classList.contains("navopen") && !e.target.closest("nav") && !e.target.closest("#mnav")) { document.body.classList.remove("navopen"); syncNav(); } });
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   activeView = b.dataset.view; render();
@@ -2677,6 +2753,56 @@ if (window.parent !== window) {
   mg.style.display = "";
   mg.onclick = () => { try { window.parent.postMessage({ type: "imaginex-nav", to: "games" }, location.origin); } catch (_) {} };
 }
+// 💬 FEEDBACK: bug / idea / other, sent to the site's inbox (/api/feedback) for the owner to read.
+// What the player types is only ever sent as JSON text: it is never put back into the page as HTML.
+// The server enforces the real limits (size, rate, same-site); the checks here are just manners.
+const APP_VERSION = (() => { try { return new URL(import.meta.url).searchParams.get("v") || "dev"; } catch (_) { return "dev"; } })();
+let fbLastSent = 0;
+function showFeedback() {
+  closePcard();
+  const div = document.createElement("div");
+  div.id = "pcard";
+  div.innerHTML = `<div class="pcBox" style="text-align:center;width:min(460px,94vw)">
+    <button class="pcClose" onclick="__gm.closePcard()">✕</button>
+    <b>💬 SEND FEEDBACK</b>
+    <p class="dim small" style="margin:6px 0 0">Found a bug? Want a feature? Tell the developer. No account or email needed.</p>
+    <div class="fbKinds">
+      <label><input type="radio" name="fbKind" value="bug" checked>🐞 Bug</label>
+      <label><input type="radio" name="fbKind" value="idea">💡 Idea</label>
+      <label><input type="radio" name="fbKind" value="other">💬 Other</label>
+    </div>
+    <textarea id="fbText" maxlength="1000" placeholder="What happened, or what would you like to see?"></textarea>
+    <input class="fbHp" id="fbSite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="dim small" style="display:flex;justify-content:space-between;margin:4px 2px 10px"><span>Sent with: game version, screen size, season and week.</span><span id="fbCount">0 / 1000</span></div>
+    <button class="revealbtn" id="fbSend" style="margin-top:0">SEND</button>
+    <div id="fbMsg" class="small" style="min-height:18px;margin-top:8px"></div>
+  </div>`;
+  document.body.appendChild(div);
+  const txt = div.querySelector("#fbText"), msg = div.querySelector("#fbMsg"), btn = div.querySelector("#fbSend");
+  txt.oninput = () => { div.querySelector("#fbCount").textContent = `${txt.value.length} / 1000`; };
+  txt.addEventListener("keydown", (e) => e.stopPropagation());   // typing must not trigger game shortcuts
+  setTimeout(() => txt.focus(), 50);
+  const say = (t, good) => { msg.textContent = t; msg.style.color = good ? "#7ee787" : "#ff9f8f"; };
+  btn.onclick = async () => {
+    const message = txt.value.trim();
+    if (message.length < 5) { say("Please write a little more."); return; }
+    if (Date.now() - fbLastSent < 20000) { say("Just sent one — give it a few seconds."); return; }
+    btn.disabled = true; btn.textContent = "SENDING…";
+    const where = S ? `S${S.seasonNum} W${(S.week || 0) + 1} ${S.phase} ${activeView}`.replace(/[^\w .:\-\/#]/g, "").slice(0, 60) : "front door";
+    let status = 0;
+    try {
+      const r = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gameId: "gridiron-gm", kind: div.querySelector("input[name=fbKind]:checked").value, message,
+          website: div.querySelector("#fbSite").value, ctx: { version: APP_VERSION, screen: `${window.innerWidth}x${window.innerHeight}`, where } }) });
+      status = r.status;
+    } catch (_) { status = 0; }
+    btn.disabled = false; btn.textContent = "SEND";
+    if (status === 200) { fbLastSent = Date.now(); txt.value = ""; txt.oninput(); say("Thanks! Your message was sent.", true); btn.style.display = "none"; setTimeout(() => { if (document.body.contains(div)) closePcard(); }, 1800); }
+    else if (status === 429) say("That's a lot of messages — please try again later.");
+    else say("Couldn't send right now. Please try again later.");
+  };
+}
+$("#feedbackBtn").onclick = () => showFeedback();   // after the generic nav binding, so it is not treated as a view button
 $("#exportBtn").onclick = () => {
   // chooser modal: export or import from one place (lives next to Reset — save-level actions together)
   closePcard();

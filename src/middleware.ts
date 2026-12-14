@@ -2,11 +2,12 @@
 // player nicknames with city-level location — owner-only. The token lives in Redis
 // (imaginex:admin:token, set once out of band); no env var needed. First visit with
 // ?key=<token> sets a year-long httpOnly cookie and redirects to the clean URL. Writes
-// (POST /api/players profile sync, POST /api/play counters) are NOT gated.
+// (POST /api/players profile sync, POST /api/play counters, POST /api/feedback) are NOT gated.
+// /feedback is the owner's inbox of player messages; DELETE /api/feedback checks the cookie itself.
 import { NextRequest, NextResponse } from "next/server";
 import { Redis } from "@upstash/redis";
 
-export const config = { matcher: ["/players", "/stats", "/api/players", "/api/play"] };
+export const config = { matcher: ["/players", "/stats", "/feedback", "/api/players", "/api/play", "/api/feedback"] };
 
 const COOKIE = "ix_admin";
 const KEY = "imaginex:admin:token";

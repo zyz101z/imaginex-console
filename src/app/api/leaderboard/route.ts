@@ -32,8 +32,10 @@ const DAILY_ID = /^(tank-wars|crazy-golf-ace|crazy-golf|last-bastion)-daily-\d{8
 // Lifetime co-op duo board (Tank Wars CO-OP STORM): excluded from the aggregate,
 // never expires. Nicknames are "HOST + GUEST" duo strings.
 const COOP_ID = "tank-wars-coop";
+// Last Bastion campaign board (total stars, max 80): excluded from the aggregate, never expires.
+const STARS_ID = "last-bastion-stars";
 function validGame(gameId: string) {
-  return KNOWN_GAMES.has(gameId) || DAILY_ID.test(gameId) || gameId === COOP_ID;
+  return KNOWN_GAMES.has(gameId) || DAILY_ID.test(gameId) || gameId === COOP_ID || gameId === STARS_ID;
 }
 
 export async function GET(req: NextRequest) {

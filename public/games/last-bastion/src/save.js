@@ -75,6 +75,9 @@ export function dailyStreakAlive() { const y = new Date(); y.setDate(y.getDate()
 export function profileName() { try { const p = JSON.parse(localStorage.getItem('imaginex_profile') || 'null'); return p && p.nickname ? String(p.nickname).trim().slice(0, 16) : ''; } catch (e) { return ''; } }
 export const dailyBoardId = (key) => 'last-bastion-daily-' + key;
 export function postDaily(key, score) { const n = profileName(); if (!n || !(score > 0)) return Promise.resolve(false); return fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: n, gameId: dailyBoardId(key), score: Math.round(score) }) }).then((r) => r.ok).catch(() => false); }
+// Campaign board: total stars (a Hard Mode clear counts as one more star). Posted once per new total; retried next time if the server was unreachable.
+export const STARS_BOARD = 'last-bastion-stars';
+export function postStars() { const n = profileName(), s = totalStars(); if (!n || !(s > 0) || save.starsPosted === n + ':' + s) return Promise.resolve(false); return fetch('/api/leaderboard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: n, gameId: STARS_BOARD, score: s }) }).then((r) => { if (r.ok) { save.starsPosted = n + ':' + s; persist(); } return r.ok; }).catch(() => false); }
 // Any board by id -> rows, or null when the server cannot be reached (e.g. the game opened outside the console).
 export function fetchBoard(id) { return fetch('/api/leaderboard?gameId=' + id).then((r) => (r.ok ? r.json() : null)).then((rows) => (Array.isArray(rows) ? rows : null)).catch(() => null); }
 export function fetchDaily(key) { return fetch('/api/leaderboard?gameId=' + dailyBoardId(key)).then((r) => (r.ok ? r.json() : [])).then((rows) => (Array.isArray(rows) ? rows : [])).catch(() => null); }

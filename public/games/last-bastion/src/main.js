@@ -6,7 +6,7 @@ import { ENEMIES } from './data/enemies.js';
 import { Renderer, loadAssets, IMG } from './render.js';
 import { W, H, nearestOnPaths } from './engine/path.js';
 import { sfx, initAudio, unlockAudio, loadTracks, playMusic, setMusicOn, hasTrack, setAmbience, setSfxOn, duck } from './audio.js';
-import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily, fetchBoard, dailyBoardId } from './save.js';
+import { save, loadSave, persist, levelRec, progress, totalStars, freeStars, mods, recordResult, postScore, postStars, STARS_BOARD, UPGRADES, RANK_COST, buyUpgrade, refundUpgrades, resetSave, MAX_RANK, addLife, checkAchievements, achCount, heroUnlocked, currentHero, setHero, dateKey, recordDaily, dailyStreakAlive, profileName, postDaily, fetchDaily, fetchBoard, dailyBoardId } from './save.js';
 import { HEROES, HERO_ORDER, BOONS, DAILY_RULES, DAILY_WAVES, dailySetup, ACHIEVEMENTS } from './data/extras.js';
 
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
@@ -22,7 +22,10 @@ let slowT = 0, freezeT = 0, realDt = 0, shownGold = 0, lastBeat = 0;
 let chain = { n: 0, t: 0, lv: 0 }, run = { bestStreak: 0, flawless: 0 }, ws = { wave: -9, lives: 0, cleared: true };
 const STREAKS = [5, 10, 20, 35, 50, 75, 100, 150];
 // node positions on the square world map (authored in a 900px space, shown 720px wide at x=280)
-const MAP_NODES = [[110, 300], [150, 480], [290, 520], [330, 330], [130, 680], [260, 745], [400, 655], [470, 765], [300, 165], [420, 215], [540, 135], [640, 205], [600, 335], [700, 405], [840, 345], [760, 255], [560, 645], [640, 765], [800, 705], [700, 575]].map((p) => [Math.round(280 + p[0] * 0.8), Math.round(p[1] * 0.8)]);
+// World map: five 570px-wide regions side by side on a 3000 x 720 painting (tools/worldmap.mjs). Four levels per region, boss last.
+const WORLD_W = 3000, REGION_W = 570, MAP_PAD = 280; // MAP_PAD: room for the sidebar before the first region
+const MAP_NODES = [[[150, 500], [300, 590], [470, 470], [560, 250]], [[160, 290], [300, 520], [430, 300], [540, 520]], [[150, 330], [290, 560], [420, 380], [545, 200]], [[160, 420], [300, 220], [420, 500], [545, 330]], [[150, 540], [290, 300], [420, 560], [560, 330]]]
+  .flatMap((r, k) => r.map((p) => [k * REGION_W + p[0], p[1]]));
 
 // ------------------------------------------------------------------ layout
 function fit() {
@@ -38,7 +41,7 @@ function show(id) {
   if (id !== 'hud') { setAmbience(null); $('#danger').classList.remove('on'); }
   for (const s of $$('.screen')) s.classList.toggle('on', s.id === (id === 'hud' ? 'hud' : 's-' + id));
   cv.style.visibility = id === 'hud' ? 'visible' : 'hidden';
-  if (id === 'title') playMusic('title'); if (id === 'map') { playMusic('map'); buildMap(); }
+  if (id === 'title') playMusic('title'); if (id === 'map') { playMusic('map'); buildMap(); postStars(); }
 }
 function toast(msg) { const t = el('div', 'toast', msg); $('#toasts').appendChild(t); setTimeout(() => t.remove(), 2600); }
 function modal(html, cls = 'card panel') { const m = $('#modal'); sfx('open'); m.innerHTML = ''; const c = el('div', cls, html); m.appendChild(c); m.classList.add('on'); return c; }
@@ -51,13 +54,56 @@ function syncSet() { for (const b of $$('[data-set]')) b.classList.toggle('off',
 for (const b of $$('[data-set]')) click(b, () => { save.settings[b.dataset.set] = !save.settings[b.dataset.set]; persist(); syncSet(); });
 
 // ------------------------------------------------------------------ world map
+const flagSvg = (col, hi) => `<svg viewBox="0 0 26 34" width="100%" height="100%"><path d="M4 3V33" stroke="#2a1808" stroke-width="4" stroke-linecap="round"/><path d="M4 3V33" stroke="#c9a46a" stroke-width="1.8" stroke-linecap="round"/><g class="cloth"><path d="M5 4 Q13 1 24 7 Q14 9 22 15 Q12 13 5 16Z" fill="${col}" stroke="#2a1808" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 6 Q12 4.5 17 6.5 L8 9Z" fill="${hi}" opacity=".7"/></g><circle cx="4" cy="3" r="2.6" fill="${col}" stroke="#2a1808" stroke-width="1.2"/></svg>`;
+// The map is wider than the screen: drag, swipe, mouse wheel or the region tabs move it. x = a point on the painting to centre.
+const mapView = () => $('#mapscroll');
+function mapScrollTo(x, smooth) { const v = mapView(), mid = (268 + W) / 2; v.scrollTo({ left: Math.max(0, MAP_PAD + x - mid), behavior: smooth ? 'smooth' : 'auto' }); }
+{ const v = mapView(); let drag = null, moved = false;
+  v.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, left: v.scrollLeft, id: e.pointerId }; moved = false; });
+  window.addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; const dx = (e.clientX - drag.x) / scale; if (Math.abs(dx) > 6) moved = true; if (moved) { v.scrollLeft = drag.left - dx; v.classList.add('drag'); } });
+  const end = () => { drag = null; v.classList.remove('drag'); }; window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+  v.addEventListener('click', (e) => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true); // a drag is not a tap on a level
+  v.addEventListener('wheel', (e) => { v.scrollLeft += (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY); e.preventDefault(); }, { passive: false });
+  window.addEventListener('keydown', (e) => { if (screen !== 'map' || $('#modal').classList.contains('on')) return; if (e.key === 'ArrowRight') v.scrollBy({ left: 240, behavior: 'smooth' }); if (e.key === 'ArrowLeft') v.scrollBy({ left: -240, behavior: 'smooth' }); });
+}
+// A region is a run of levels in one biome ending at its boss level.
+function regions() {
+  const prog = progress(), out = []; let cur = null;
+  LEVELS.forEach((L, i) => {
+    if (!cur || cur.biome !== L.biome) { cur = { biome: L.biome, name: BIOMES[L.biome].name, first: i, nodes: [], done: 0, free: false }; out.push(cur); }
+    cur.nodes.push(MAP_NODES[i]); if (levelRec(i).stars) cur.done++; if (L.boss && levelRec(i).stars) cur.free = true;
+  });
+  out.forEach((r, k) => { r.reached = prog >= r.first; r.x0 = k * REGION_W + 75; r.x1 = r.x0 + REGION_W; r.lx = r.x0 + REGION_W / 2; });
+  return out;
+}
 function buildMap() {
   const prog = progress(), nodes = $('#nodes'); nodes.innerHTML = '';
   let d = ''; MAP_NODES.forEach((p, i) => { d += (i ? 'L' : 'M') + p[0] + ' ' + p[1]; });
-  $('#trail').innerHTML = `<path d="${d}" fill="none" stroke="rgba(40,22,8,.75)" stroke-width="7" stroke-dasharray="3 13" stroke-linecap="round"/>`;
+  let dc = ''; MAP_NODES.slice(0, Math.min(LEVELS.length, prog + 1)).forEach((p, i) => { dc += (i ? 'L' : 'M') + p[0] + ' ' + p[1]; });
+  $('#trail').innerHTML = `<path d="${d}" fill="none" stroke="rgba(40,22,8,.75)" stroke-width="7" stroke-dasharray="3 13" stroke-linecap="round"/>` + (prog > 0 ? `<path d="${dc}" fill="none" stroke="rgba(40,22,8,.9)" stroke-width="9" stroke-linecap="round"/><path d="${dc}" fill="none" stroke="#ffd56b" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="10 7"/>` : '');
+  // Regions: dark until you reach them, dim while their boss stands, bright once it falls.
+  const R = regions(), freed = R.filter((r) => r.free).length, was = Math.min(freed, save.mapFreed || 0), wasFlags = Math.min(prog, save.mapFlags ?? prog);
+  const band = (r, k, pad) => `x="${k ? r.x0 - pad : -60}" y="-60" width="${(k === R.length - 1 ? WORLD_W + 60 : r.x1 + pad) - (k ? r.x0 - pad : -60)}" height="840"`;
+  // freed land punches a hole in its neighbours' shrouds, so it stays fully bright
+  let fxs = `<defs><filter id="mblur" filterUnits="userSpaceOnUse" x="-80" y="-80" width="${WORLD_W + 160}" height="880"><feGaussianBlur stdDeviation="26"/></filter><mask id="mkeep" maskUnits="userSpaceOnUse" x="0" y="0" width="${WORLD_W}" height="720"><rect width="${WORLD_W}" height="720" fill="#fff"/>` + R.map((r, k) => (r.free && k < was ? `<rect ${band(r, k, 10)} fill="#000" filter="url(#mblur)"/>` : '')).join('') + '</mask></defs><g mask="url(#mkeep)">', glows = '', labels = '', strip = '';
+  R.forEach((r, k) => {
+    const fresh = r.free && k >= was, op = r.free ? 0 : r.reached ? 0.32 : 0.6;
+    fxs += `<rect class="shroud" data-r="${k}" ${band(r, k, 0)} fill="#06040a" filter="url(#mblur)" opacity="${fresh ? 0.32 : op}"/>`;
+    glows += `<rect class="glow" data-r="${k}" ${band(r, k, -40)} fill="#ffe9a0" filter="url(#mblur)" opacity="${r.free && !fresh ? 0.1 : 0}"/>`;
+    const txt = r.free ? '⚑ ' + r.name + ' freed' : r.reached ? r.name + ' ' + r.done + '/' + r.nodes.length : r.name, cls = r.free ? 'free' : r.reached ? '' : 'dark';
+    labels += `<div class="rlabel ${cls}" style="left:${r.lx}px;top:96px">${txt}</div>`;
+    strip += `<button class="rtab ${cls}" data-r="${k}">${r.free ? '⚑ ' : ''}${r.name}${r.reached && !r.free ? ' ' + r.done + '/' + r.nodes.length : ''}</button>`;
+  });
+  $('#rstrip').innerHTML = strip; for (const b of $$('#rstrip .rtab')) click(b, () => mapScrollTo(R[+b.dataset.r].lx, true));
+  mapScrollTo(MAP_NODES[Math.min(prog, LEVELS.length - 1)][0], false);
+  $('#mapfx').innerHTML = fxs + '</g>' + glows; $('#rlabels').innerHTML = labels;
+  if (freed > was) { const k = freed - 1; setTimeout(() => { for (let j = was; j < freed; j++) { const s = $(`#mapfx .shroud[data-r="${j}"]`), gl = $(`#mapfx .glow[data-r="${j}"]`); if (s) s.setAttribute('opacity', 0); if (gl) gl.setAttribute('opacity', 0.2); } if (screen === 'map') { toast(`${R[k].name} is free! The land brightens.`); sfx('flawless'); } }, 350); }
+  if (save.mapFreed !== freed || save.mapFlags !== prog) { save.mapFreed = freed; save.mapFlags = prog; persist(); }
   LEVELS.forEach((L, i) => {
     const rec = levelRec(i), locked = i > prog, n = el('div', 'node' + (locked ? ' locked' : '') + (i === prog ? ' next' : '') + (L.boss ? ' boss' : ''), L.boss ? '☠' : String(i + 1));
     n.style.left = MAP_NODES[i][0] + 'px'; n.style.top = MAP_NODES[i][1] + 'px';
+    if (L.boss && rec.stars) n.classList.add('freed');
+    if (rec.stars) n.appendChild(el('div', 'flag' + (i >= wasFlags ? ' new' : ''), flagSvg(rec.stars >= 3 ? '#ffd24a' : '#4f8fe0', rec.stars >= 3 ? '#fff3b8' : '#bfe0ff')));
     if (rec.stars) n.appendChild(el('div', 'st', '★'.repeat(rec.stars) + '☆'.repeat(3 - rec.stars) + (rec.heroic ? '<b>★</b>' : '')));
     if (!locked) click(n, () => levelCard(i));
     nodes.appendChild(n);
@@ -97,11 +143,12 @@ function leaderboards() {
   const d = todaysDaily(), me = profileName(), mine = save.daily.best[d.key];
   const c = modal(`<button class="ico x">✕</button><h2>Leaderboards</h2><div class="lbgrid">
     <div class="lb"><b>📅 Today's Daily Challenge</b><small>${LEVELS[d.level].name} · resets at midnight</small><div class="dboard" id="lb-daily"><p>Loading…</p></div><small>${mine ? `Your best today: ${mine.toLocaleString()}` : 'You have not played today'}</small></div>
+    <div class="lb"><b>⭐ Campaign — total stars</b><small>Out of ${LEVELS.length * 4} · a Hard Mode clear adds one star per level</small><div class="dboard" id="lb-stars"><p>Loading…</p></div><small>Your stars: ${totalStars()}</small></div>
     <div class="lb"><b>♾️ Endless — all time</b><small>Score = waves survived × 100 + monsters slain</small><div class="dboard" id="lb-endless"><p>Loading…</p></div><small>${save.life.bestEndlessWave ? `Your furthest wave: ${save.life.bestEndlessWave}` : 'Clear a level to unlock its Endless mode'}</small></div></div>
     <p class="ds">${me ? `You appear on the boards as <b>${me.replace(/[<>&]/g, '')}</b>.` : 'Set a nickname on the ImagineX console to post your scores.'}</p>`);
-  c.style.width = '860px'; click(c.querySelector('.x'), closeModal);
+  c.style.width = '1180px'; click(c.querySelector('.x'), closeModal);
   const fill = (sel, id, empty) => fetchBoard(id).then((rows) => { const box = c.querySelector(sel); if (box && box.isConnected) box.innerHTML = boardHtml(rows, empty); });
-  fill('#lb-daily', dailyBoardId(d.key), 'No scores yet today. Be the first!'); fill('#lb-endless', 'last-bastion', 'No scores yet. Be the first!');
+  fill('#lb-daily', dailyBoardId(d.key), 'No scores yet today. Be the first!'); fill('#lb-endless', 'last-bastion', 'No scores yet. Be the first!'); postStars().then(() => fill('#lb-stars', STARS_BOARD, 'No stars posted yet. Be the first!'));
 }
 function medals() {
   const c = modal(`<button class="ico x">✕</button><h2>Medals ${achCount()} / ${ACHIEVEMENTS.length}</h2><div class="achgrid">${ACHIEVEMENTS.map((a) => { const got = !!save.ach[a.id]; let pr = ''; try { pr = a.test(save, save.life)[1]; } catch (e) { pr = ''; }
@@ -202,7 +249,7 @@ function endLevel(won) {
   const daily = mode === 'daily', stars = world.stars(), score = daily ? world.dailyScore() : world.score();
   const prevProg = progress();
   const gained = daily ? 0 : recordResult(levelId, mode, stars, score);
-  if (mode === 'endless') postScore(score);
+  if (mode === 'endless') postScore(score); else if (!daily) postStars();
   addLife({ kills: world.stats.kills, bosses: world.stats.bossKills, gold: world.stats.earned, boons: world.boons.length, wins: won ? 1 : 0, bestEndlessWave: mode === 'endless' ? world.wave + 1 : 0 });
   const dres = daily ? recordDaily(lastExtra.key, score, won) : null; if (daily) postDaily(lastExtra.key, score);
   const newMedals = checkAchievements();
@@ -483,7 +530,7 @@ async function boot() {
   if (new URLSearchParams(location.search).has('fresh')) resetSave(); // test hook: start from an empty save
   loadSave(); fit(); initAudio(); syncSet();
   await Promise.all([loadAssets((f) => { $('#bar i').style.width = Math.round(f * 100) + '%'; }), loadTracks()]);
-  $('#s-title').style.backgroundImage = 'url(sprites/bg_title.jpg)'; $('#s-map').style.backgroundImage = 'url(sprites/bg_map5.jpg), linear-gradient(rgba(16,10,5,.86), rgba(16,10,5,.86)), url(sprites/bg_map5.jpg)';
+  $('#s-title').style.backgroundImage = 'url(sprites/bg_title.jpg)'; $('#mapworld').style.backgroundImage = 'url(sprites/bg_world.jpg)';
   const q = new URLSearchParams(location.search);
   window.__eh = { get world() { return world; }, startLevel, save, show, R, ui, get state() { return { screen, paused, ended, speed, levelId, mode }; }, endLevel, LEVELS, TOWERS, ENEMIES, IMG, get feel() { return { slowT, freezeT, chain: chain.n, best: run.bestStreak, flawless: run.flawless, shownGold }; } };
   if (q.has('level')) startLevel(Math.max(0, Math.min(LEVELS.length - 1, +q.get('level') || 0)), q.get('mode') || 'normal'); else show('title');

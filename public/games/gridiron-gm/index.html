@@ -115,6 +115,12 @@
     padding: 10px 14px; cursor: pointer; font-weight: 800; min-width: 170px; }
   .decBtns button span { display: block; font-weight: 400; font-size: 11px; color: #9fb3d9; margin-top: 4px; }
   .decBtns button:hover { border-color: #ffc62f; background: #24344a; }
+  /* the moment after a Coach's Call: setup line, a beat, then the result */
+  #decisionBox.reveal { min-width: min(520px, 92vw); padding: 20px 22px; }
+  .callSetup { font-size: 17px; font-weight: 700; color: #dfe7f5; } .callSetup::after { content: '…'; animation: pulse 0.9s infinite; }
+  .callOut { font-size: clamp(26px, 6vw, 38px); font-weight: 900; letter-spacing: 1px; margin-top: 10px; animation: momentPop .45s cubic-bezier(.2, 1.4, .4, 1); text-shadow: 0 2px 12px #000; }
+  .callOut.good { color: #7ee787; } .callOut.bad { color: #ff7b72; } .callOut.flat { color: #ffc62f; font-size: 22px; }
+  #decisionBox.reveal.good { border-color: #7ee787; box-shadow: 0 0 40px rgba(126,231,135,.35); } #decisionBox.reveal.bad { border-color: #ff7b72; box-shadow: 0 0 40px rgba(255,123,114,.3); }
   #ticker { position: fixed; inset: 0; background: rgba(10, 12, 16, .93);
     background-size: cover; background-position: center;
     display: flex; flex-direction: column; align-items: center; padding-top: 8vh; z-index: 10; }
@@ -183,6 +189,82 @@
     padding: 10px 14px; margin: 8px 0; max-width: 820px; }
   select { background: #232a36; color: #fff; border: 0; border-radius: 6px; padding: 4px 8px; }
   .pick .logo { margin-right: 4px; }
+  /* ---- front door (no franchise yet): title art, pitch, Quick Start, teams by division ---- */
+  body.door nav, body.door #mnav, body.door #topbar { display: none !important; }
+  body.door #content { max-width: none; padding: 0; }
+  .hero { padding: 54px 20px 34px; text-align: center;
+    background: linear-gradient(rgba(10,13,20,.42) 0%, rgba(13,16,22,.72) 62%, #101318 100%), url('img/stadium_clear.png') center 38%/cover, #101318; }
+  .hero h1 { font-size: clamp(40px, 8vw, 78px); font-weight: 900; letter-spacing: 4px; line-height: 1; text-shadow: 0 4px 24px #000; }
+  .hero h1 span { color: #ffc62f; }
+  .hero .pitch { max-width: 620px; margin: 14px auto 0; font-size: clamp(15px, 2.4vw, 19px); color: #dfe5f0; text-shadow: 0 2px 8px #000; }
+  .heroBtn { margin-top: 22px; background: #2e7d32; color: #fff; border: 3px solid #ffc62f; border-radius: 12px; padding: 15px 42px;
+    font-size: 21px; font-weight: 900; letter-spacing: 1px; cursor: pointer; box-shadow: 0 8px 30px rgba(0,0,0,.6); }
+  .heroBtn:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .hero .sub { margin-top: 10px; font-size: 13px; color: #c3cbd9; text-shadow: 0 1px 6px #000; }
+  .facts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .facts span { background: rgba(16,24,38,.78); border: 1px solid #3a4a6a; border-radius: 999px; padding: 4px 13px; font-size: 12.5px; font-weight: 700; color: #cfe0ff; }
+  .pickwrap { max-width: 1240px; margin: 0 auto; padding: 6px 20px 40px; }
+  .pickwrap h2 { margin: 18px 0 6px; }
+  .confs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 26px; }
+  .confs h3 { color: #ffc62f; letter-spacing: 3px; font-size: 14px; margin: 12px 0 2px; }
+  .divname { font-size: 11px; font-weight: 800; letter-spacing: 2px; color: #7d8593; margin: 10px 0 4px; text-transform: uppercase; }
+  .divrow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tpick { display: flex; align-items: center; gap: 8px; background: #171b22; color: #e8eaf0; border: 1px solid #2a3242; border-left: 5px solid var(--c1);
+    border-radius: 8px; padding: 7px 6px 7px 8px; cursor: pointer; text-align: left; min-width: 0; position: relative; overflow: hidden; }
+  .tpick::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--c2); }
+  .tpick:hover { background: #232a36; border-color: #ffc62f; border-left-color: var(--c1); }
+  .tpick small { display: block; font-size: 11px; color: #9aa3b2; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tpick b { display: block; font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tpick > span { min-width: 0; }
+  .tpick.long b { font-size: 11.5px; letter-spacing: -.2px; }
+  .picklinks { margin-top: 22px; text-align: center; font-size: 13px; }
+  .picklinks button { background: none; border: 0; color: #8fb0e0; cursor: pointer; text-decoration: underline; font-size: 13px; margin: 0 8px; }
+  #mnav { display: none; }
+  .fbKinds { display: flex; gap: 6px; justify-content: center; margin: 10px 0; flex-wrap: wrap; }
+  .fbKinds label { margin: 0; background: #1c2836; border: 2px solid #3a4a6a; border-radius: 999px; padding: 5px 14px; cursor: pointer; font-size: 13px; font-weight: 700; }
+  .fbKinds input { position: absolute; opacity: 0; pointer-events: none; } .fbKinds label:has(input:checked) { border-color: #ffc62f; background: #2a3550; color: #fff; }
+  #fbText { width: 100%; height: 130px; resize: vertical; background: #0b0f17; color: #e8eaf0; border: 1px solid #3a4a6a; border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; }
+  #fbText:focus { outline: 2px solid #ffc62f; }
+  .fbHp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  #topbar .tb { white-space: nowrap; }
+  /* ---- phones and narrow windows: bottom tab bar + 'More' sheet, compact header, tables scroll inside themselves ---- */
+  @media (max-width: 760px) {
+    body { font-size: 14px; }
+    main { display: block; min-height: 0; }
+    #content { padding: 12px 10px 84px; overflow-x: hidden; }
+    #content table { display: block; overflow-x: auto; white-space: nowrap; -webkit-overflow-scrolling: touch; }
+    #content input[type=range] { width: 100%; max-width: 260px; }
+    td, th { padding: 6px 8px; }
+    h2 { font-size: 19px; }
+    #topbar { flex-wrap: wrap; gap: 4px 8px; padding: 7px 10px; font-size: 13px; }
+    #topbar .grow { display: none; }
+    #topbar .phase { margin-left: auto; font-size: 12px; color: #c3cbd9; }
+    #topbar .advance { flex: 1 0 100%; padding: 11px; font-size: 16px; order: 9; }
+    #topbar #muteBtn { order: 8; margin-left: auto; padding: 4px 10px; }
+    nav { display: none; position: fixed; left: 0; right: 0; bottom: 58px; z-index: 9; max-height: 72vh; overflow-y: auto;
+      grid-template-columns: 1fr 1fr; gap: 6px; padding: 12px; min-width: 0; border-right: 0; border-top: 3px solid var(--team2);
+      border-radius: 14px 14px 0 0; box-shadow: 0 -14px 50px rgba(0,0,0,.75); }
+    body.navopen nav { display: grid; }
+    nav button { padding: 13px 12px; font-size: 15px; background: #1b2029; }
+    nav button#feedbackBtn, nav button#slotsBtn, nav button#exportBtn, nav button#resetBtn, nav button#moreGamesBtn { margin-top: 0 !important; background: none; padding: 9px 12px; }
+    #mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: 58px; z-index: 8; background: #14171d; border-top: 1px solid #2a3242;
+      padding-bottom: env(safe-area-inset-bottom); }
+    #mnav button { flex: 1; background: none; border: 0; color: #9aa3b2; font-size: 11px; font-weight: 700; cursor: pointer; padding: 4px 0; }
+    #mnav button i { display: block; font-style: normal; font-size: 20px; line-height: 1.2; }
+    #mnav button.active { color: #fff; box-shadow: inset 0 3px 0 var(--team2); }
+    .pickgrid { grid-template-columns: 1fr 1fr; }
+    .confs { grid-template-columns: 1fr; } .divrow { grid-template-columns: 1fr 1fr; }
+    .hero { padding: 38px 16px 26px; } .heroBtn { width: 100%; max-width: 360px; padding: 15px 10px; }
+    .pickwrap { padding: 4px 12px 30px; }
+    #ticker { padding-top: 3vh; }
+    #tickerScore { width: 94vw; } .sbTeam { min-width: 0; flex: 1; padding: 6px 8px; gap: 6px; } .sbTeam .abbr { font-size: 15px; } .sbTeam .pts { font-size: 28px; }
+    .sbTeam img { width: 26px; height: 26px; } .sbMid { min-width: 84px; padding: 4px 6px; font-size: 11px; } .sbMid b { font-size: 14px; }
+    #field { height: 60px; } #field .ez { font-size: 9px; letter-spacing: 0; } #field .drive { top: 23px; } #field .ball { top: 21px; }
+    #tickerLog { height: 38vh; } .tline { padding: 6px 9px; font-size: 13px; }
+    .decBtns button { min-width: 0; flex: 1 1 130px; } #decisionBox { padding: 12px 10px; }
+    .coachcard, .newsline { max-width: 100%; } label { display: inline-block; margin: 3px 12px 3px 0; }
+    .scrollbox { max-height: 300px; }
+  }
 </style>
 </head>
 <body>
@@ -201,13 +283,21 @@
       <button data-view="freeagency">Free Agency</button>
       <button data-view="draft">Draft / Scout</button>
       <button data-view="playoffs">History & Awards</button>
-      <button id="slotsBtn" style="margin-top:auto;color:#c9a227;font-size:12px">Franchises (3 slots)</button>
+      <button id="feedbackBtn" style="margin-top:auto;color:#8fd0a0;font-size:12px">💬 Send feedback</button>
+      <button id="slotsBtn" style="margin-top:0;color:#c9a227;font-size:12px">Franchises (3 slots)</button>
       <button id="exportBtn" style="margin-top:0;color:#7d8593;font-size:12px">Backup / restore save</button>
       <button id="resetBtn" style="margin-top:0">Reset franchise</button>
       <button id="moreGamesBtn" style="margin-top:0;color:#6f8fb8;font-size:12px;display:none">🎮 More free games</button>
     </nav>
     <div id="content"></div>
   </main>
+  <div id="mnav">
+    <button data-view="schedule"><i>📅</i>Schedule</button>
+    <button data-view="roster"><i>👥</i>Roster</button>
+    <button data-view="standings"><i>🏆</i>Standings</button>
+    <button data-view="news"><i>📰</i>News</button>
+    <button id="moreBtn"><i>☰</i>More</button>
+  </div>
   <div id="ticker" class="hidden">
     <div id="tickerScore"></div>
     <div id="field"></div>
@@ -217,6 +307,6 @@
       <button id="tickerBox" class="hidden">BOX SCORE ▶</button>
     </div>
   </div>
-  <script type="module" src="./src/app.mjs?v=20261021b"></script>
+  <script type="module" src="./src/app.mjs?v=20261214d"></script>
 </body>
 </html>
