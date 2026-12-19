@@ -103,6 +103,15 @@ control of the fielders. v1's views were deleted; v2 is below.
     (fieldsim.js: Fielding above 4 covers extra ground). Now: sandlot .270 / K 17% / 1.8 runs a team, county .319 / 13% /
     2.6, Legends .342 / 13% / 3.2.
   - The next-game panel scrolls if it has to and PLAY BALL sticks to its foot.
+  - **Infielder first** (user, after launch: "a ground ball I think I could get with an infielder but it defaults to an
+    outfielder"). The game used to hand you whoever the computer's fielder model said would get there, and that model has a
+    reaction delay and cannot dive, so anything through the infield gave you the outfielder. Now, on a ball that is not a
+    fly, `createPlay` hands a person the infielder who comes within `TRY_GAP` (16 ft, running flat out from contact) of
+    cutting it off (`P.ctrlTry`); the outfielder behind still charges by himself, and control passes to him once the ball
+    is 5 ft beyond the infielder. A perfect bot turns those into outs about 90% of the time (hits on grounders 23% -> 4%
+    at the sandlot, 22% -> 17% in the top leagues), so watch that fielding has not become too easy.
+  - "RUN!" is no longer shouted when a runner crosses with two out and the ball in the air; a run wiped by a third out
+    gets "Third out: the run does not count" on the banner.
 - **Outfield wall** (pixscene.js): a wall face with panel seams, a cap, a shadow on the track, distance signs and foul
   poles in both views; trees beyond it at the sandlot, banked rows of seats in the higher leagues.
 - **Controls panel** (`#keys`, right edge, keyboard only): shows the keys for the current job (batting / pitching /

@@ -7,6 +7,9 @@ const D = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const throwT = (d, v) => (d / v) * (1 + Math.max(0, d - 120) / 450);
 const OF = ['LF', 'CF', 'RF'];
 // Good gloves cover extra ground (beyond Fielding 4), so harder-hit balls in the top leagues do not all fall in.
+// how far short of the ball (feet, running flat out from the crack of the bat) an infielder may be and still be handed to the
+// person at the controls: about a dive and a glove
+export const TRY_GAP = 16;
 export const RANGE_SPD = 0.9, RANGE_GLOVE = 0.4;
 
 // ctx: { ev, la, sp, batter, runners:[p1,p2,p3], outs, defense:{P,C,1B..}, park, humanDefense, humanOffense,
@@ -27,6 +30,18 @@ export function createPlay(rng, ctx) {
   const ex = findFielder(path, fielders.map((f) => ({ ...f, ref: f })));
   P.expect = ex ? { f: ex.f.ref, t: ex.t, pos: ex.pos, inAir: ex.inAir } : null;
   P.active = P.expect ? P.expect.f.i : 7; P.ctrl = P.active;
+  // A person can do what the computer's fielder cannot: start at the crack of the bat and leave his feet. So on a ball
+  // through the infield that an infielder could cut off with a quick first step or a dive, the person gets that infielder
+  // (the outfielder behind him still comes in for it by himself). Once the ball is by him, control moves on (stepPlay).
+  if (P.humanDefense && !(P.expect && P.expect.inAir) && !path.hr && (!P.expect || OF.includes(P.expect.f.pos))) {
+    let pick = null, bg = ctx.tryGap ?? TRY_GAP;
+    for (const f of fielders) {
+      if (OF.includes(f.pos) || f.pos === 'C') continue;
+      let gap = 1e9; for (let t = 0.1; t < 3; t += 0.05) { const q = path.posAt(t); if (!q.ground && q.z > 7) continue; gap = Math.min(gap, D(f.x, f.y, q.x, q.y) - f.speed * t - f.glove); }
+      if (gap < bg) { bg = gap; pick = f; }
+    }
+    if (pick) { P.ctrl = pick.i; P.ctrlTry = true; }
+  }
   P.flyPending = !!(P.expect && P.expect.inAir && ctx.la > 14 && ctx.outs < 2);
   // base coverage
   const by = Object.fromEntries(fielders.map((f) => [f.pos, f])), A = fielders[P.active], fx = P.expect ? P.expect.pos[0] : 0;
@@ -164,11 +179,17 @@ export function stepPlay(P, dt, input = {}) {
     if (best && best !== cur && ct - bt > 0.55) { P.active = best.i; if (P.humanDefense && !(P.ctrlLock > P.t)) P.ctrl = best.i; if (best.cover) { const B0 = best.cover; best.cover = 0; recover(P, B0); } }
   }
   const humanMoves = P.humanDefense && !input.auto;
+  // the infielder you were given a try with: once the ball is past him (or somebody has it), control goes to the man chasing it
+  if (P.ctrlTry) {
+    const c = P.fielders[P.ctrl];
+    if (!free || P.ctrl === P.active) P.ctrlTry = false;
+    else if (!c.dive && !(c.down > P.t) && Math.hypot(b.x, b.y) > Math.hypot(c.x, c.y) + 5 && D(c.x, c.y, b.x, b.y) > c.glove + 5) { P.ctrlTry = false; if (!(P.ctrlLock > P.t)) P.ctrl = P.active; }
+  }
   // "give me somebody else": hand the stick to the next-nearest man to the ball (the one you left carries on by himself)
   if (humanMoves && input.switch && free) {
     const tgt = b.mode === 'hit' && P.path.air && !P.landed ? P.path.posAt(P.path.landT) : b;
     const near = P.fielders.filter((f) => !f.dive && !(f.down > P.t)).sort((p, q) => D(p.x, p.y, tgt.x, tgt.y) - D(q.x, q.y, tgt.x, tgt.y)).slice(0, 3), at = near.findIndex((f) => f.i === P.ctrl);
-    if (near.length) { P.ctrl = near[(at + 1) % near.length].i; P.ctrlLock = P.t + 2; P.events.push({ kind: 'switch', t: P.t }); }
+    if (near.length) { P.ctrl = near[(at + 1) % near.length].i; P.ctrlLock = P.t + 2; P.ctrlTry = false; P.events.push({ kind: 'switch', t: P.t }); }
   }
   // ----- fielders -----
   for (const f of P.fielders) {
