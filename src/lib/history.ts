@@ -73,7 +73,7 @@ export const history: HistoryEntry[] = [
   { date: "2026-08-24", kind: "update", game: "tank-wars", title: "Streaks, 14 medals and a daily leaderboard" },
   { date: "2026-08-26", kind: "update", game: "tank-wars", title: "The Nexus, The Seraph and Convoy Escort", note: "A teleport arena, a beam boss, a new mode and a co-op duo leaderboard." },
   { date: "2026-08-27", kind: "update", game: "divided-states", title: "Region Rush, Blitz and save & resume", note: "New ways to win, battle forecasts, undo, and match stats." },
-  { date: "2026-08-30", kind: "launch", game: "pig-merge-tycoon", builtWith: "Claude Fable 5", title: "Pig Merge Tycoon", note: "Merge pigs, find truffles, build the farm. Shiny pigs were added and removed on launch day (Noah's call)." },
+  { date: "2026-08-30", kind: "launch", game: "pig-merge-tycoon", builtWith: "Claude Fable 5", title: "Pig Merge Tycoon", note: "Merge pigs, find truffles, build the farm. Shiny pigs were added and removed on launch day." },
   { date: "2026-08-31", kind: "update", game: "pig-merge-tycoon", title: "Blue Ribbons and 30 pig tiers", note: "Milestone ribbons, sell-a-pig, and six more pigs to discover." },
 
   // ---------- September 2026 ----------
