@@ -2578,6 +2578,11 @@ function takeOffer(o, clear) {
     alert("Your roster would exceed 60.");
     return;
   }
+  // same rule as a trade you propose: you cannot deal yourself below the position minimums
+  if (!legalAfterLoss(S.league[S.teamId], o.wantIds)) {
+    alert("You can't make this deal: it would leave your depth chart illegally thin at that position. Add a player there first.");
+    return;
+  }
   const names = o.giveIds.map(id => (S.league[o.from].find(p => p.id === id) || {}).name).filter(Boolean);
   execTrade(S.league, S.picks, S.teamId, o.from,
     { players: o.wantIds, picks: [] },
@@ -2804,7 +2809,8 @@ function genWeeklyNews(results) {
 function takeOver(teamId) {
   S.teamId = teamId;
   S.security = 55;
-  S.strategy = { passLean: 0.55 };
+  S.strategy = { passLean: 0.55, aggression: 0.5, defAggression: 0.5, focus: "none" };
+  S.block = [];   // the trade block belonged to the old team
   // straight into the offseason pipeline — verdict/history already recorded pre-firing
   startOffseasonPipeline();
 }
