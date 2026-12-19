@@ -20,6 +20,11 @@ export const TUNE = {
   BEST_SHOT_FROM: 8,      // unbeaten win count where the target appears
   PLAN_GAIN: 2.0,         // gameplan payoff: attacking the softer side of a defense is worth double the old linear slope...
   PLAN_KEY: 25,           // ...but going one-dimensional lets the defense key on you (quadratic cost off the 55% base)
+  OPEN_TD: 1.20,          // halftime "open it up": touchdown chance on your second-half drives...
+  OPEN_TO: 1.60,          // ...and giveaways
+  HOUSE_TO: 0.45,         // halftime "send the house": extra takeaways on their second-half drives, scaled by YOUR blitzers (x0.4 weak .. x1.6 elite)...
+  HOUSE_TD: 1.06,         // ...and the big plays you give up doing it
+  FOCUS_SCALE: 1.6,       // how hard the weekly defensive focus bites (both what it takes away and what it opens up)
   QB_TO: 0.012,           // per point of QB decision off 75: a smart QB protects the ball, a reckless one gives it away
 };
 
@@ -110,6 +115,36 @@ export function passMatchupAdj(mu) {
   return wrBoost + rushHit;
 }
 
+// ---------------------------------------------------------------- defensive focus ("key on a player")
+// One weekly defensive choice (strategy.focus). Each takes something away and opens something else, and what
+// it is worth depends on THIS opponent, so there is no always-right answer:
+//   wr1 = double their top receiver: the bigger the drop-off behind him, the more it takes off their passing game; their run game gets a lighter box
+//   qb  = spy the quarterback: takes away a runner's legs (worth nothing against a statue); one fewer man in coverage
+//   run = stack the box: their run game suffers, their passing game gets single coverage
+// Returns the shift applied to the OFFENSE being keyed on. No dice: a pure function of the depth chart.
+export const FOCUS_KEYS = ["none", "wr1", "qb", "run"];
+export function focusShift(focus, offChart) {
+  const r = focusRaw(focus, offChart);
+  return { pass: r.pass * TUNE.FOCUS_SCALE, run: r.run * TUNE.FOCUS_SCALE };
+}
+function focusRaw(focus, offChart) {
+  if (focus === "wr1") {
+    // worth the most against a true No. 1 with nobody behind him; against two good receivers the other one eats
+    const ws = offChart.WR.filter(p => p.injuredWeeks === 0);
+    const th = p => p ? 0.55 * attr(p, "speed") + 0.45 * attr(p, "route") : 70;
+    const t1 = th(ws[0]), t2 = th(ws[1]);
+    return { pass: 0.6 - Math.max(0, Math.min(3.4, (t1 - t2 - 4) * 0.22 + (t1 - 86) * 0.08)), run: 1.0 };   // the other receivers see single coverage (+0.6)
+  }
+  if (focus === "qb") {
+    const q = offChart.QB[0];
+    const mob = q ? ((q.attrs && q.attrs.mobility) || 55) : 55;
+    const c = Math.max(0, Math.min(3.4, (mob - 70) * 0.13));   // a runner's legs hurt you on scrambles AND on broken pass plays
+    return { pass: 0.9 - c * 0.5, run: -c * 0.6 };
+  }
+  if (focus === "run") return { pass: 1.3, run: -3.0 };
+  return { pass: 0, run: 0 };
+}
+
 function drivePlan(rng, offUnits, defUnits, passLean, key) {
   // Returns probabilities for this drive given matchup edges and gameplan
   const passEdge = offUnits.offPass - defUnits.defPass;
@@ -156,7 +191,8 @@ function attributeDrive(rng, off, result, yards, chart, mu) {
   const targets = [...wrs.slice(0, 3), ...tes.slice(0, 1)].filter(p => p && p.injuredWeeks === 0);
   for (let i = 0; i < targets.length && remaining > 0; i++) {
     // a mismatch WR1 sees more targets (edge 12 → ~+20% share), capped by the pie itself
-    const mismatchBoost = (i === 0 && mu && mu.wrEdge > 4) ? 1 + Math.min(0.15, mu.wrEdge * 0.010) : 1;
+    // ...unless the defense is keying on him (focus "wr1"): the ball goes elsewhere
+    const mismatchBoost = (i === 0 ? ((mu && mu.wrEdge > 4) ? 1 + Math.min(0.15, mu.wrEdge * 0.010) : 1) * (off.keyed === "wr1" ? 0.78 : 1) : 1);
     // a receiver already past 1,600 yds gets bracketed: his share tapers (no rng draw — replay-safe)
     const bracket = targets[i].stats.recYd > 1600 ? Math.max(0.6, 1 - (targets[i].stats.recYd - 1600) / 1500) : 1;
     const share = i === targets.length - 1 ? remaining
@@ -170,7 +206,7 @@ function attributeDrive(rng, off, result, yards, chart, mu) {
   let rbYd = runYd;
   const qbMob = qb ? ((qb.attrs && qb.attrs.mobility) || 55) : 55;
   if (qb && qbMob > 68 && runYd > 0) {
-    const share = Math.min(0.4, (qbMob - 68) / 75); // mob 96 → ~37% of team rush yards
+    const share = Math.min(0.4, (qbMob - 68) / 75) * (off.keyed === "qb" ? 0.6 : 1); // mob 96 → ~37% of team rush yards (a spy takes some of it away)
     const qbYd = Math.round(runYd * share * (0.6 + rng.f() * 0.8));
     if (qbYd > 0) {
       qb.stats.car += touches(qb.stats, "rushYd", qbYd, 6.5);   // scrambles run long
@@ -286,6 +322,18 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
   // they bring their best game. Keeps 17-0 legendary without touching normal games.
   for (const [t, u] of [[teamA, ua], [teamB, ub]]) {
     if (t.bestShot) { u.offPass += TUNE.BEST_SHOT; u.offRun += TUNE.BEST_SHOT; u.defPass += TUNE.BEST_SHOT; u.defRun += TUNE.BEST_SHOT; }
+    // DIFFICULTY (strategy.edge, set by the app for the human's team only): a flat tilt on all four units
+    const ed = t.strategy && t.strategy.edge;
+    if (ed) { u.offPass += ed; u.offRun += ed; u.defPass += ed; u.defRun += ed; }
+  }
+  // DEFENSIVE FOCUS: shifts the OTHER side's offense before anyone reads the matchup (an AI play-caller
+  // adjusts its mix to what the defense is giving, as far as its coach can read it).
+  for (const [side, opp] of [[sides[0], sides[1]], [sides[1], sides[0]]]) {
+    const f = side.t.strategy && side.t.strategy.focus;
+    if (f && f !== "none") {
+      const sh = focusShift(f, opp.chart);
+      opp.u.offPass += sh.pass; opp.u.offRun += sh.run; opp.keyed = f;
+    }
   }
   // gameplan: the human's slider as set; AI play-callers (strategy.auto) read this matchup.
   // No rng draws here — replay determinism untouched.
@@ -312,6 +360,28 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     const offIdx = d % 2, defIdx = 1 - offIdx;
     const off = sides[offIdx], def = sides[defIdx];
     const quarter = Math.min(4, 1 + Math.floor(d / (totalDrives / 4)));
+    // 🧠 HALFTIME ADJUSTMENT (human's team, tied or behind at the half): one second-half tilt.
+    //   open  = open it up: more touchdowns AND more giveaways on your drives
+    //   house = send the house: more takeaways (as many as your blitzers are good) AND more big plays allowed
+    //   mix   = fix the gameplan: your pass/run mix moves to the true best mix for this opponent
+    //   stay  = nothing
+    // Undecided = marked on the first second-half drive, no dice used, nothing changes.
+    let halfAsk = null;
+    if (hooks && d === totalDrives / 2) {
+      const ui = sides[0].t.id === hooks.teamId ? 0 : 1, me = sides[ui], them = sides[1 - ui];
+      const hd = me.score - them.score;
+      if (hd <= 0 && hd >= -24) {
+        const mix = bestLean(me.u.offPass + me.mAdj - them.u.defPass, me.u.offRun - them.u.defRun, me.key);
+        const qbH = them.chart.QB[0];
+        const ctxH = { drive: d, type: 'half', quarter: 3, diff: hd, us: me.score, them: them.score, lean: me.lean, mix,
+          bzTal: Math.round(me.bzTal), qbDec: Math.round(qbH ? attr(qbH, "decision") : 75) };
+        const decH = hooks.decide ? hooks.decide(ctxH) : null;
+        if (!decH) halfAsk = ctxH;
+        else if (decH === 'open') me.open = true;
+        else if (decH === 'house') me.house = Math.max(0.4, Math.min(1.6, 1 + (me.bzTal - 78) / 12));
+        else if (decH === 'mix') me.lean = mix;
+      }
+    }
     const passLean = off.lean;
     const start = nextStart[offIdx];
     nextStart[offIdx] = 25; // consumed; scores/normal exchanges reset below
@@ -336,6 +406,9 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
       p.td = Math.max(0.04, Math.min(0.60, p.td + def.bz * (0.05 + cool * 0.12)));
     }
 
+    if (off.open) { p.td = Math.min(0.60, p.td * TUNE.OPEN_TD); p.to = Math.min(0.30, p.to * TUNE.OPEN_TO); }
+    if (def.house) { p.to = Math.min(0.30, p.to * (1 + TUNE.HOUSE_TO * def.house)); p.td = Math.min(0.60, p.td * TUNE.HOUSE_TD); }
+
     // SAFETY: pinned deep against a live pass rush, bad things happen (2 pts + free kick)
     if (start <= 8 && rng.chance(TUNE.SAFETY_BASE + (off.mu.rushEdge > 5 ? 0.03 : 0))) {
       def.score += 2;
@@ -343,7 +416,7 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
       nextStart[defIdx] = rng.int(45, 62); // free kick = great field position too
       const tackler = off.mu.rushEdge > 5 && def.mu ? null : null;
       log.push({ q: quarter, off: off.t.id, result: "SAFETY", points: 0, defPoints: 2,
-        yards: 0, scorer: null, start });
+        yards: 0, scorer: null, start, ask: halfAsk || undefined });
       continue;
     }
     // short field = easier points; backed up = harder (0.4% per yard off the 25)
@@ -623,7 +696,7 @@ export function simGame(rng, teamA, teamB, homeId, coachModsFn, weather = null, 
     if (result === "TO" || rng.chance(0.40 + def.bz * 0.5)) def.sacksFor += rng.chance(0.55 + def.bz * 0.3) ? 1 : 0;
     log.push({ q: quarter, off: off.t.id, result, points, yards, scorer: scorerText, start,
       hurry: hurry || undefined, milk: milk || undefined, conv: conv || undefined,
-      downs: downs || undefined, ask: askInfo || askIce || undefined,
+      downs: downs || undefined, ask: halfAsk || askInfo || askIce || undefined,
       iced: iced || undefined, onside: onsideRes || undefined, fourth: fourth || undefined });
     scorerText = null;
   }

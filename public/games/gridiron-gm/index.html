@@ -87,6 +87,8 @@
   .sharebtn:hover { border-color: #ffc62f; }
   .asklink { background: none; border: 0; padding: 4px 6px; margin: 0; color: #8fd0a0; font-size: 13px; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .asklink:hover { color: #c8f5d3; }
+  button.mini.blk { padding: 1px 5px; opacity: .45; filter: grayscale(1); } button.mini.blk:hover, button.mini.blk.on { opacity: 1; filter: none; }
+  button.mini.blk.on { border-color: #8fd0a0; background: #1d3327; }
   @media (max-width: 640px) { .revealcard { padding: 22px 18px; margin: 0 10px; } }
   #pickReveal, #awardsNight { position: fixed; inset: 0; z-index: 30;
     display: flex; align-items: center; justify-content: center;
@@ -309,6 +311,6 @@
       <button id="tickerBox" class="hidden">BOX SCORE ▶</button>
     </div>
   </div>
-  <script type="module" src="./src/app.mjs?v=20261218a"></script>
+  <script type="module" src="./src/app.mjs?v=20261218b"></script>
 </body>
 </html>

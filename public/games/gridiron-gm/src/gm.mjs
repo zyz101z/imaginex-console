@@ -456,6 +456,31 @@ function assetValue(league, picks, teamId, assets) {
   return v;
 }
 
+// ---- TEAM NEEDS: what a front office is actually short of, and what a given player is worth TO THEM.
+// A need = the last starting spot at a position is empty or filled by a sub-75 player.
+export const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, OL: 5, DL: 4, LB: 3, CB: 2, S: 2, K: 1 };
+export function teamNeeds(roster) {
+  const chart = depthChart(roster), out = [];
+  for (const [pos, n] of Object.entries(STARTERS)) {
+    const slot = chart[pos][n - 1];
+    const ovr = slot ? slot.ovr : 55;
+    if (ovr < 75) out.push({ pos, ovr });
+  }
+  return out.sort((a, b) => a.ovr - b.ovr);
+}
+// how much more (or less) than book value this roster would pay for this player:
+//   fills a need and would start  -> up to +25% (bigger upgrade = bigger premium)
+//   would not crack their starters -> -10% (depth is depth)
+// gain = rating points he adds over the starter he would replace.
+export function tradeFit(roster, p) {
+  const chart = depthChart(roster), n = STARTERS[p.pos] || 1;
+  const slot = chart[p.pos] ? chart[p.pos][n - 1] : null;
+  const slotOvr = slot ? slot.ovr : 55;
+  const gain = p.ovr - slotOvr, need = slotOvr < 75;
+  const mult = gain <= -4 ? 0.9 : need && gain > 0 ? 1 + Math.min(0.25, gain * 0.03) : 1;
+  return { gain, need, mult, slotOvr };
+}
+
 // would this roster still meet position minimums after losing these players?
 export function legalAfterLoss(roster, playerIds) {
   const remaining = roster.filter(p => !playerIds.includes(p.id));
@@ -468,8 +493,15 @@ export function legalAfterLoss(roster, playerIds) {
 
 // AI (partner) evaluates: they give `theirAssets`, receive `myAssets`.
 // Returns {accept, reason, giveVal, getVal}
-export function evalTrade(league, picks, myTeamId, partnerId, myAssets, theirAssets, discount = 1) {
-  const getVal = assetValue(league, picks, myTeamId, myAssets);
+// opts.needs: the partner prices YOUR players by what they are worth to HIS roster (tradeFit), not book value.
+export function evalTrade(league, picks, myTeamId, partnerId, myAssets, theirAssets, discount = 1, opts = {}) {
+  let getVal = assetValue(league, picks, myTeamId, myAssets);
+  if (opts.needs) {
+    for (const pid of myAssets.players) {
+      const p = league[myTeamId].find(x => x.id === pid);
+      if (p) getVal += playerValue(p) * (tradeFit(league[partnerId], p).mult - 1);
+    }
+  }
   const giveVal = assetValue(league, picks, partnerId, theirAssets);
   if (!theirAssets.players.length && !theirAssets.picks.length) return { accept: false, reason: "Nothing offered from their side.", giveVal, getVal };
   if (!legalAfterLoss(league[partnerId], theirAssets.players)) return { accept: false, reason: "That would gut their depth chart.", giveVal, getVal };
@@ -478,7 +510,7 @@ export function evalTrade(league, picks, myTeamId, partnerId, myAssets, theirAss
   const needed = giveVal * 1.1 * discount + 4; // AI skims a premium (deadline sellers discount it)
   if (getVal < needed) {
     const gap = Math.round(needed - getVal);
-    return { accept: false, reason: `Not enough value — they want roughly ${gap} more points of value.`, giveVal, getVal };
+    return { accept: false, short: true, gap: needed - getVal, reason: `Not enough value — they want roughly ${gap} more points of value.`, giveVal, getVal };
   }
   return { accept: true, reason: "Deal!", giveVal, getVal };
 }
@@ -583,7 +615,7 @@ export function genAIOffer(rng, league, picks, userTeamId, futurePicks = null, o
         .sort((a, b) => b.ovr - a.ovr);
       const target = targets[0];
       if (!target || !legalAfterLoss(league[userTeamId], [target.id])) continue;
-      const targetVal = playerValue(target) * (opts.premium || (1.02 + rng.f() * 0.16)); // they pay a premium
+      const targetVal = playerValue(target) * (opts.premium || (1.02 + rng.f() * 0.16)) * (opts.premiumMul || 1); // they pay a premium
       const give = { players: [], picks: [], fpicks: [] };
       let val = 0;
       const candidates = league[t.id]
@@ -613,6 +645,52 @@ export function genAIOffer(rng, league, picks, userTeamId, futurePicks = null, o
     }
   }
   return null;
+}
+
+// ---------------------------------------------------------------- trade block
+// The user shops one of his players: up to three teams where he would START put a real package together.
+// Teams that need the position pay more. opts.factor scales every bid (difficulty); opts.pickOk(teamId, pick)
+// lets the caller rule out picks that cannot be traded right now (spent mid-draft).
+export function genBlockOffers(rng, league, picks, futurePicks, userTeamId, playerId, opts = {}) {
+  const p = league[userTeamId].find(x => x.id === playerId);
+  if (!p) return [];
+  const base = playerValue(p);
+  if (base < 4) return [];
+  const pickOk = opts.pickOk || (() => true);
+  const suitors = [];
+  for (const t of TEAMS) {
+    if (t.id === userTeamId) continue;
+    const fit = tradeFit(league[t.id], p);
+    if (fit.gain <= 0 || league[t.id].length >= ROSTER_MAX) continue;   // he would not start there / no room
+    suitors.push({ id: t.id, fit, rank: fit.mult + rng.f() * 0.15 });
+  }
+  suitors.sort((a, b) => b.rank - a.rank);
+  const out = [];
+  for (const su of suitors.slice(0, 6)) {
+    if (out.length >= 3) break;
+    const target = base * (0.70 + rng.f() * 0.20) * su.fit.mult * (opts.factor || 1);
+    const give = { players: [], picks: [], fpicks: [] };
+    let val = 0;
+    if (rng.chance(0.5)) {
+      // a player comes back: the best one that fits under the price and does not gut their own depth chart
+      const c = league[su.id]
+        .filter(x => x.injuredWeeks === 0 && x.ovr >= 68 && x.pos !== p.pos && playerValue(x) <= target * 1.02 && playerValue(x) >= target * 0.3)
+        .sort((a, b) => playerValue(b) - playerValue(a))
+        .find(x => legalAfterLoss(league[su.id], [x.id]));
+      if (c) { give.players.push(c.id); val += playerValue(c); }
+    }
+    for (let r = 1; r <= 7; r++) {
+      if (give.picks.length < 3 && val + PICK_VALUE[r] <= target * 1.06 && (picks[su.id] || []).some(k => k.round === r && pickOk(su.id, k))) { give.picks.push(r); val += PICK_VALUE[r]; }
+    }
+    if (futurePicks) for (let r = 1; r <= 7; r++) {
+      const fv = PICK_VALUE[r] * FUTURE_DISCOUNT;
+      if (give.picks.length + give.fpicks.length < 3 && val + fv <= target * 1.06 && (futurePicks[su.id] || []).some(k => k.round === r)) { give.fpicks.push(r); val += fv; }
+    }
+    if (val < target * 0.88 || val <= 0) continue;
+    out.push({ from: su.id, wantIds: [p.id], wantName: p.name, wantPos: p.pos, giveIds: give.players,
+      givePicks: give.picks, giveFPicks: give.fpicks, value: Math.round(val), need: su.fit.need, book: base });
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- records book

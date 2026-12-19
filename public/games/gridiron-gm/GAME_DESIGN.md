@@ -61,6 +61,9 @@ Set weekly (or set-and-forget):
 - **Defense:** blitz rate (sacks/TOs ↔ big plays allowed), coverage shell (man ↔ zone; counters opponent WR/TE profile).
 - **Usage:** feature-back vs committee, target distribution, rest starters (late season, clinched).
 - Strategy interacts with personnel (heavy blitz needs LB/CB quality) and matchup preview screen shows opponent tendencies — the weekly "gameplan" decision in 30 seconds.
+- **Defensive focus (built 2026-12-18):** one weekly choice on top of the blitz dial: Base defense / Double their top receiver / Spy the quarterback / Stack the box. Each takes something away and opens something else; which is right depends on the opponent (the drop-off behind their WR1, their QB's mobility, how run-heavy they are). The DC's read on This Week recommends one, fogged by coach stars like the OC's read. Measured: right call about +0.3 wins a season, wrong call about -0.2; no option is right more than ~40% of the time.
+- **Halftime adjustment (built 2026-12-18):** a Coach's Call when tied or behind at the half (does not use up one of the two crunch-time calls): Open it up (more TDs and more giveaways; for when you are behind) / Send the house (more takeaways and more big plays allowed; pays with strong blitzers) / Fix the gameplan (pass mix moves to the true best) / Stick to the plan. No choice is a must-pick.
+- **Difficulty (built 2026-12-18):** Rookie / Pro / Legend, chosen at the front door (Quick Start = Pro), changeable under Finances. Pro is the game as it was. One table (`DIFFS` in app.mjs) drives six dials: a +2 / 0 / -2 rating tilt on the user's team in every game (about +/-1.2 wins a season), trade prices, bids on your players, how sharp the coordinators' reads are, how hard a bad season hits job security, weekly scout points. Dynasty Score x0.75 / x1 / x1.5 per season, counted at the easiest level used during that season.
 - **Coaches (v1 light):** one head coach + OC/DC as hireable staff with scheme identities (+dev speed, +scheme fit bonuses). Deep staff trees deferred.
 
 ## 6. Roster Management (the GM layer)
@@ -73,6 +76,7 @@ Set weekly (or set-and-forget):
 - **Draft:** 7 rounds × 32. Pre-draft: combine results + scout allocation (you have limited scouting points to spend across prospects). Draft day: pick or trade picks (AI teams draft by need+BPA with error). Rookie class quality varies by year.
 - **Free agency:** offseason market with AI bidding (offers reflect player ego/winning desire/money), plus in-season street FAs (injury replacements).
 - **Trades:** players+picks, AI valuation with team-context modifiers (contender buys, rebuilder sells), trade-finder UI ("shop this player"). Deadline week 9.
+- **Trades, deeper (built 2026-12-18):** (1) Team needs: every team lists its weakest starting spots; a player who fills one and would start is worth up to 25% over book to that team, pure depth 10% under. (2) Counter-offers: a proposal that is short on value gets the smallest single change that would make it a deal (one more asset from you, or one of theirs taken out), with an ACCEPT COUNTER button. (3) Trade block: shop up to three players; teams he would start for send up to three bids each week (seeded per week, cannot be rerolled).
 - **Re-sign window:** expiring contracts, franchise-tag-like "priority tag" (1/yr).
 - AI GMs run the other 31 teams through the same systems (draft, sign, trade, cut) with archetype personalities (win-now, analytics, hoarder).
 

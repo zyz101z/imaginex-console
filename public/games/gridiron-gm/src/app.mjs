@@ -2,7 +2,7 @@
 // on a ~30s drive ticker, standings/roster/leaders/schedule views, localStorage saves.
 import { makeRng } from "./rng.mjs";
 import { buildLeague, emptyStats, depthChart, teamUnits, TEMPLATE, ATTR_DEFS, attr, ensureAttrs, bumpNextId } from "./players.mjs";
-import { simGame, matchupEdges, gameWeather, STADIUM, TUNE, planKey, bestLean, passMatchupAdj } from "./sim.mjs";
+import { simGame, matchupEdges, gameWeather, STADIUM, TUNE, planKey, bestLean, passMatchupAdj, planEdge, aiLean, focusShift } from "./sim.mjs";
 import { makeSchedule, emptyStandings, playWeek, simPlayoffs, seeds, nextPlayoffRound, replayUserGame } from "./season.mjs";
 import { TEAMS, TEAM_BY_ID } from "./data_teams.mjs";
 import { sfx, playDrive, setMuted, isMuted, startCrowd, stopCrowd, playMusic, stopMusic, setDuck } from "./sfx.mjs";
@@ -13,7 +13,7 @@ import { ensureContracts, ageAndRetire, expireContracts, aiResign, aiFreeAgencyR
   archiveSeasonStats, computeAwards, computeAllPro, statLine, careerTotals,
   SCHEMES, genCoach, coachFit, coachMods, playerValue, PICK_VALUE,
   evalTrade, execTrade, freshPicks, legalAfterLoss, applyTraining, scoutProspect,
-  genAIOffer, updateRecords, RECORD_KEYS, hofScore, seedStreetFA } from "./gm.mjs";
+  genAIOffer, updateRecords, RECORD_KEYS, hofScore, seedStreetFA, teamNeeds, tradeFit, genBlockOffers, FUTURE_DISCOUNT } from "./gm.mjs";
 
 const SAVE_KEY = "gridiron_gm_save_v1";          // slot 1 keeps the legacy key so existing dynasties survive
 const SLOT_KEY = "gridiron_gm_slot";              // which of the 3 slots is active
@@ -33,8 +33,33 @@ const $ = sel => document.querySelector(sel);
 
 let S = null; // game state
 
+// ---------------------------------------------------------------- difficulty
+// One setting, six dials. Pro = the game exactly as it was before difficulty existed (and what old saves load as).
+//   edge  = rating points added to all four of YOUR units in every game (sim: strategy.edge)
+//   trade = multiplier on what a rival GM demands from you;  offer = multiplier on what rivals bid for your players
+//   fog   = how blurry your coordinators' weekly reads are;   sec = how hard a bad season hits job security
+//   scout = scout points per week;                            mult = Dynasty Score multiplier for seasons played on it
+const DIFFS = {
+  rookie: { rank: 0, name: "Rookie", icon: "🟢", edge: 2, trade: 0.93, offer: 1.06, fog: 0.5, sec: 0.6, scout: 3, mult: 0.75,
+    blurb: "Your team plays a little above its ratings, rival GMs go easier on you in trades, your staff reads opponents clearly, and the owner is patient. Dynasty Score ×0.75." },
+  pro: { rank: 1, name: "Pro", icon: "🔵", edge: 0, trade: 1, offer: 1, fog: 1, sec: 1, scout: 2, mult: 1,
+    blurb: "The standard game." },
+  legend: { rank: 2, name: "Legend", icon: "🔴", edge: -2, trade: 1.08, offer: 0.94, fog: 1.5, sec: 1.35, scout: 1, mult: 1.5,
+    blurb: "Opponents play you tougher, rival GMs squeeze you in trades, your staff's reads are foggier, scouting is thinner, and the owner has no patience. Dynasty Score ×1.5." },
+};
+const diffKey = (g = S) => (g && DIFFS[g.diff]) ? g.diff : "pro";
+const DIFF = () => DIFFS[diffKey()];
+function setDifficulty(k) {
+  if (!DIFFS[k] || k === diffKey()) return;
+  // a season scores at the EASIEST level it was played on, so dropping down for a week cannot be hidden
+  const low = DIFFS[S.diffLow] ? S.diffLow : diffKey();
+  S.diffLow = DIFFS[k].rank < DIFFS[low].rank ? k : low;
+  S.diff = k;
+  save(); render();
+}
+
 // ---------------------------------------------------------------- state
-function newFranchise(teamId, capMode) {
+function newFranchise(teamId, capMode, diff = "pro") {
   const seed = Math.floor(Math.random() * 2 ** 31);
   const rng = makeRng(seed);
   S = {
@@ -46,9 +71,10 @@ function newFranchise(teamId, capMode) {
     lastResults: [], bracket: null, history: [],
     deadMoney: {}, fa: null, draft: null,
     news: [], security: 60, goal: null, hof: [], lastAwards: null,
-    strategy: { passLean: 0.55, aggression: 0.5, defAggression: 0.5 },
+    strategy: { passLean: 0.55, aggression: 0.5, defAggression: 0.5, focus: "none" },
     coaches: {}, picks: null, coachMarket: [], tradeUI: null,
     rngTick: 1000,
+    diff: DIFFS[diff] ? diff : "pro", diffLow: DIFFS[diff] ? diff : "pro", block: [],
   };
   for (const t of TEAMS) S.coaches[t.id] = genCoach(rng);
   S.picks = freshPicks();
@@ -79,8 +105,9 @@ function setOwnerGoal() {
 export function dynastyScore(history = S && S.history || []) { return dynastyScoreOf({ teamId: S.teamId, history }); }
 function dynastyScoreOf(g) {
   let sc = 0;
-  for (const h of (g.history || [])) { sc += 100 + 10 * (parseInt(h.record, 10) || 0) + (h.playoffs ? 150 : 0) + (h.champ === g.teamId ? 500 : 0); }
-  return sc;
+  // each season counts at the difficulty it was played on (seasons from before difficulty existed = Pro, ×1)
+  for (const h of (g.history || [])) { sc += (100 + 10 * (parseInt(h.record, 10) || 0) + (h.playoffs ? 150 : 0) + (h.champ === g.teamId ? 500 : 0)) * (DIFFS[h.diff] || DIFFS.pro).mult; }
+  return Math.round(sc);
 }
 function postDynastyScore() {
   try {
@@ -113,6 +140,10 @@ function load() {
       if (!S.futurePicks) S.futurePicks = freshPicks();
       if (S.strategy.aggression == null) S.strategy.aggression = 0.5;
       if (S.strategy.defAggression == null) S.strategy.defAggression = 0.5;
+      if (!S.strategy.focus) S.strategy.focus = "none";
+      if (!DIFFS[S.diff]) S.diff = "pro";
+      if (!DIFFS[S.diffLow]) S.diffLow = S.diff;
+      if (!Array.isArray(S.block)) S.block = [];
       if (S.draft && S.draft.order && !S.draft.slots) S.draft = null; // abandon mid-draft pre-P3b saves
       ensureAttrs(makeRng((S.seed ^ 0xa77) >>> 0), S.league);
       if (!S.training) S.training = [];
@@ -251,7 +282,7 @@ function gameplanRead(g, opp, mu, ou, oc, myAtk) {
   const ideal = bestLean(pE, rE, planKey(myC)) * 100;
   let hsh = (S.seed ^ Math.imul(S.seasonNum, 2654435761) ^ Math.imul(S.week + 7, 40503)) >>> 0;
   hsh = Math.imul(hsh ^ (hsh >>> 15), 2246822519) >>> 0;
-  const fog = [0, 12, 7, 3][q];
+  const fog = [0, 12, 7, 3][q] * DIFF().fog;
   const read = Math.max(30, Math.min(75, Math.round((ideal + ((hsh % 2001) / 1000 - 1) * fog) / 5) * 5));
   const yours = Math.round((S.strategy ? S.strategy.passLean : 0.55) * 100);
   const sg = v => (v >= 0 ? "+" : "") + v.toFixed(0);
@@ -264,6 +295,40 @@ function gameplanRead(g, opp, mu, ou, oc, myAtk) {
   if (unbeaten(S.teamId)) out += `<br><span class="loss tt" title="Every opponent plays an unbeaten team like it's their Super Bowl: +${TUNE.BEST_SHOT} to all their units. Perfect seasons are supposed to be legendary.">🎯 You're unbeaten — ${teamName(opp)} will bring their best shot.</span>`;
   else if (unbeaten(opp)) out += `<br><span class="win tt" title="Your guys get up for an unbeaten opponent: +${TUNE.BEST_SHOT} to all your units this week.">🎯 They're unbeaten — your locker room is fired up for this one.</span>`;
   return out;
+}
+
+// 🛡 DC's weekly read: which defensive focus hurts THIS offense most. Each option is scored with the sim's own
+// math (how much it lowers their drive edge once their play-caller adjusts to it), then seen through your
+// coach's eyes like the OC's read: a 3★ staff is close, a 1★ staff can talk you into the wrong one.
+function focusLabel(f, oppChart) {
+  const wr = oppChart ? (oppChart.WR.find(p => p.injuredWeeks === 0) || oppChart.WR[0]) : null, qb = oppChart ? oppChart.QB[0] : null;
+  return f === "wr1" ? `Double ${wr ? wr.name : "their top receiver"}` : f === "qb" ? `Spy ${qb ? qb.name : "the quarterback"}`
+    : f === "run" ? "Stack the box" : "Base defense";
+}
+function focusValues(g, opp, mu, ou, oc, oppAtk, oppChart) {
+  const myC = S.coaches[S.teamId];
+  const withMods = (u, c) => { const m = coachMods(c, u); return { ...u, offPass: u.offPass + m.offPass, offRun: u.offRun + m.offRun, defPass: u.defPass + m.defPass, defRun: u.defRun + m.defRun }; };
+  const me = withMods(mu, myC), them = withMods(ou, oc);
+  const h = g.home === opp ? TUNE.HOME_EDGE / 2 : 0;
+  const pE = them.offPass + h + passMatchupAdj(oppAtk) - me.defPass, rE = them.offRun + h - me.defRun;
+  const key = planKey(oc);
+  const at = f => { const sh = focusShift(f, oppChart); return planEdge(aiLean(oc, pE + sh.pass, rE + sh.run), pE + sh.pass, rE + sh.run, key); };
+  const base = at("none");
+  return { wr1: base - at("wr1"), qb: base - at("qb"), run: base - at("run") };   // + = rating points taken off their offense
+}
+function defenseRead(g, opp, mu, ou, oc, oppAtk, oppChart) {
+  const myC = S.coaches[S.teamId], q = myC ? myC.quality : 1;
+  const truth = focusValues(g, opp, mu, ou, oc, oppAtk, oppChart);
+  const fog = [0, 1.3, 0.8, 0.35][q] * DIFF().fog;
+  const seen = {};
+  for (const f of ["wr1", "qb", "run"]) seen[f] = truth[f] + (hash01("dcRead", S.seasonNum, S.week, f) * 2 - 1) * fog;
+  const best = Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0];
+  const pick = seen[best] >= 0.3 ? best : "none";
+  const yours = S.strategy.focus || "none";
+  const why = pick === "none" ? "nothing stands out to take away" : `takes about ${Math.max(0.3, seen[pick]).toFixed(1)} pts off their offense`;
+  return `<br><span class="win tt" title="Defensive focus: take one thing away and live with what it opens up. Double their top receiver (strong against a star, their run game gets a lighter box), spy the quarterback (only worth it against a runner), or stack the box (their passing game gets single coverage). Your coach's stars decide how sharp this read is. Set it here or on My Roster.">🛡 DC's read: <b>${focusLabel(pick, oppChart)}</b></span> <span class="dim">(${why})</span> · `
+    + `<span class="dim">Yours: ${focusLabel(yours, oppChart)}</span>`
+    + (yours !== pick ? ` <button class="mini" onclick="__gm.setFocus('${pick}')">USE</button>` : " ✓");
 }
 
 function viewRoster() {
@@ -288,7 +353,11 @@ function viewRoster() {
     <input type="range" min="20" max="80" value="${defAgg}" style="width:180px;vertical-align:middle"
       oninput="document.getElementById('defAggVal').textContent=this.value+'%'"
       onchange="__gm.setDefAgg(this.value)">
-    <span class="dim small">${defAgg >= 62 ? "🔥 blitz-happy" : defAgg <= 38 ? "🧘 bend-don't-break" : "base rush"}</span></div>`;
+    <span class="dim small">${defAgg >= 62 ? "🔥 blitz-happy" : defAgg <= 38 ? "🧘 bend-don't-break" : "base rush"}</span>
+    <span style="margin-left:18px"></span>
+    <label class="tt" title="Defensive focus: take one thing away each week and live with what it opens up. Double their top receiver: the better he is, the more it hurts their passing game, but their run game sees a lighter box. Spy the quarterback: takes away a running QB's legs, worth nothing against a pocket passer, and costs a man in coverage. Stack the box: stuffs the run, gives their receivers single coverage. The DC's read on the Schedule page says which one fits this week's opponent.">Defensive focus:</label>
+    <select id="focusSel" onchange="__gm.setFocus(this.value)">${[["none", "Base defense"], ["wr1", "Double their top receiver"], ["qb", "Spy the quarterback"], ["run", "Stack the box"]]
+      .map(([k, n]) => `<option value="${k}" ${(S.strategy.focus || "none") === k ? "selected" : ""}>${n}</option>`).join("")}</select></div>`;
   const hc = S.coaches[S.teamId];
   if (hc) {
     const fit = coachFit(hc, u);
@@ -412,7 +481,7 @@ function viewSchedule() {
         : `<br><span class="loss">🧊 ${streak} straight losses — this one has to stop the bleeding.</span>`;
       html += `<div class="coachcard"><b>THIS WEEK:</b> ${g.home === S.teamId ? "vs" : "@"} ${logo(opp)} <b>${teamName(opp)}</b> (${rec(opp)}) — ${SCHEMES[oc.scheme].name} team<br>
         <span class="dim">Their D: pass ${ou.defPass.toFixed(0)} / run ${ou.defRun.toFixed(0)} · Your O: pass ${mu.offPass.toFixed(0)} / run ${mu.offRun.toFixed(0)}</span>${mmHtml}${wxHtml}${nHtml}<br>
-        ${gameplanRead(g, opp, mu, ou, oc, myAtk)}</div>`;
+        ${gameplanRead(g, opp, mu, ou, oc, myAtk)}${defenseRead(g, opp, mu, ou, oc, oppAtk, oppChart)}</div>`;
     }
   }
   html += "<table><tr class='hdr'><td>Wk</td><td>Matchup</td><td>Result</td></tr>";
@@ -986,6 +1055,9 @@ function viewFinances() {
     html += `<div class="coachcard" style="border-left:4px solid #ff7b72"><b class="loss">⚠️ $${Math.abs(room).toFixed(1)}M OVER THE CAP.</b>
       You can't sign or acquire salary. Escape routes: TRADE players for picks (salary-shedding trades are always allowed), or CUT (30% dead money, 70% relief).</div>`;
   }
+  html += `<p class="tt" title="Changing level takes effect right away. Each season's Dynasty Score counts at the easiest level you used during that season.">Difficulty:
+    <select id="diffSel" onchange="__gm.setDifficulty(this.value)">${Object.entries(DIFFS).map(([k, d]) => `<option value="${k}" ${k === diffKey() ? "selected" : ""}>${d.icon} ${d.name}</option>`).join("")}</select>
+    <span class="dim small">${DIFF().blurb}</span></p>`;
   html += `<p>${capTxt}<br>Payroll: <b>$${pr}M</b> · Dead money: $${dead}M · Room: <b class="${room !== Infinity && room < 10 ? "loss" : "win"}">$${room === Infinity ? "∞" : room + "M"}</b></p>
     <table><tr class="hdr"><td>Pos</td><td>Player</td><td>Age</td><td>OVR</td><td>Salary</td><td>Years</td><td></td></tr>`;
   for (const p of roster) {
@@ -1239,13 +1311,36 @@ function viewTrades() {
       <button class="mini danger" onclick="__gm.rejectOffer()">REJECT</button>
       <span class="dim small"> expires in ${Math.max(0, S.aiOffer.week + 3 - S.week)} wk</span></div>`;
   }
+  // 📣 trade block
+  S.block = (S.block || []).filter(pid => S.league[S.teamId].some(p => p.id === pid));
+  if (S.block.length) {
+    let bh = `<div class="coachcard" id="blockBox" style="border-left:4px solid #8fd0a0"><b>📣 YOUR TRADE BLOCK</b> <span class="dim small">Bids come from teams your player would start for. New bids every week.</span>`;
+    for (const pid of S.block) {
+      const p = S.league[S.teamId].find(x => x.id === pid);
+      const offers = blockOffers(pid);
+      bh += `<div style="margin-top:8px">${p.pos} <b>${pn(p)}</b> <span class="dim">${p.age}y · ${p.ovr} OVR · book value ${playerValue(p)}v</span>
+        <button class="mini danger" onclick="__gm.blockToggle(${pid})">TAKE OFF BLOCK</button>`;
+      if (!offers.length) bh += `<div class="dim small">No bids this week. Nobody he would start for is offering enough. Check back next week.</div>`;
+      offers.forEach((o, i) => {
+        const desc = o.giveIds.map(id => { const x = S.league[o.from].find(y => y.id === id); return x ? `${x.name} (${x.pos} ${x.ovr}, ${x.age}y)` : null; }).filter(Boolean)
+          .concat(o.givePicks.map(r => `R${r} pick`)).concat(o.giveFPicks.map(r => `next-yr R${r} pick`)).join(" + ");
+        bh += `<div class="small" style="margin:3px 0 0 10px">${chip(o.from)} offer <b>${desc}</b> <span class="${o.value >= o.book ? "win" : "dim"}">(${o.value}v${o.need ? ", 🎯 they need a " + p.pos : ""})</span>
+          <button class="mini" onclick="__gm.acceptBlockOffer(${pid}, ${i})">ACCEPT</button></div>`;
+      });
+      bh += `</div>`;
+    }
+    offerHtml += bh + `</div>`;
+  }
   const T = S.tradeUI;
   const partners = TEAMS.filter(t => t.id !== S.teamId);
   let html = `<h2>Trade Center</h2>${offerHtml}<p>Partner:
     <select onchange="__gm.tradePartner(this.value)">` +
     partners.map(t => `<option value="${t.id}" ${t.id === T.partner ? "selected" : ""}>${t.city} ${t.name}</option>`).join("") +
     `</select> <span class="dim small">${(() => { const m = moodLabel(tradeMood(T.partner)); const ar = GM_ARCHETYPES[gmArchetype(T.partner)];
-      return `${m.icon} front office is ${m.txt} this week · GM: ${ar.icon} <b>${ar.name}</b> — ${ar.desc}`; })()}</span></p><div class="divgrid">`;
+      return `${m.icon} front office is ${m.txt} this week · GM: ${ar.icon} <b>${ar.name}</b> — ${ar.desc}`; })()}</span></p>
+    <p class="small" style="margin:-4px 0 8px"><span class="tt" title="A team pays up to 25% over book value for a player who fills one of these holes and would start for them. Players who would only be depth for them go for 10% under. Your players marked 🎯 are worth more to this team.">🎯 They need:</span> ${(() => {
+      const nd = teamNeeds(S.league[T.partner]).filter(n => n.pos !== "K").slice(0, 4);
+      return nd.length ? nd.map(n => `<b>${n.pos}</b> <span class="dim">(starter ${n.ovr})</span>`).join(" · ") : '<span class="dim">no glaring holes, so they pay book value</span>'; })()}</p><div class="divgrid">`;
   const side = (teamId, sel, picksSel, tag) => {
     const roster = [...S.league[teamId]].sort((a, b) => b.ovr - a.ovr); // FULL roster
     let h = `<div><h3>${chip(teamId)} send: <span class="dim small">(${roster.length} players)</span></h3><div class="scrollbox"><table>`;
@@ -1254,7 +1349,10 @@ function viewTrades() {
       h += `<tr class="${on ? "me" : ""}"><td><input type="checkbox" ${on ? "checked" : ""}
         onchange="__gm.tradeToggle('${tag}', ${p.id})"></td>
         <td>${p.pos} ${p.name}</td><td>${p.age}y <b>${p.ovr}</b></td>
-        <td class="dim tt" title="Trade value">${playerValue(p)}v</td></tr>`;
+        ${(() => { if (tag !== "mine") return `<td class="dim tt" title="Trade value">${playerValue(p)}v</td>`;
+          const m = tradeFit(S.league[T.partner], p).mult, v = Math.round(playerValue(p) * m), onB = (S.block || []).includes(p.id);
+          return `<td class="${m > 1 ? "win" : "dim"} tt" title="${m > 1 ? "Fills a need for this team: worth more to them than book value" : m < 1 ? "Would only be depth for this team: worth less to them" : "Trade value to this team"}">${v}v${m > 1 ? " 🎯" : ""}</td>
+            <td><button class="mini blk${onB ? " on" : ""}" title="${onB ? "Take him off your trade block" : "Put him on your trade block: teams he would start for send bids"}" onclick="__gm.blockToggle(${p.id})">📣</button></td>`; })()}</tr>`;
     }
     // checkboxes key on round:origin — a team holding TWO same-round picks
     // (its own + one acquired) gets two independently-selectable boxes
@@ -1279,6 +1377,8 @@ function viewTrades() {
   html += side(T.partner, T.theirs, T.theirPicks, "theirs");
   html += `</div><p><button class="advance" onclick="__gm.tradePropose()">PROPOSE TRADE</button></p>`;
   if (T.verdict) html += `<p class="${T.verdict.accept ? "win" : "loss"}"><b>${T.verdict.accept ? "ACCEPTED" : "REJECTED"}:</b> ${T.verdict.reason}</p>`;
+  if (T.counter && T.verdict && !T.verdict.accept) html += `<div class="coachcard offer" id="counterBox"><b>🤝 COUNTER-OFFER</b> from the ${TEAM_BY_ID[T.partner].name}: “${T.counter.text}”
+    <button class="mini" onclick="__gm.acceptCounter()">ACCEPT COUNTER</button></div>`;
   return html;
 }
 
@@ -1461,7 +1561,14 @@ function showDecisionPanel(ctx, onPick) {
     chips.push(`⏱ ≈${Math.max(1, Math.round(ctx.remaining * 2.5))} min left · ${ctx.remaining} possession${ctx.remaining === 1 ? "" : "s"}`);
   }
   const chipRow = chips.length ? `<div class="decChips">${chips.map(c => `<span>${c}</span>`).join("")}</div>` : "";
-  if (ctx.type === "twopt") {
+  if (ctx.type === "half") {
+    const from = Math.round(ctx.lean * 100), to = Math.round(ctx.mix * 100);
+    situation = `HALFTIME. ${ctx.diff === 0 ? "All square." : `You trail by ${-ctx.diff}.`} One adjustment for the second half:`;
+    btns = `<button data-c="open">🔥 OPEN IT UP<br><span>more touchdowns on your drives, and more giveaways</span></button>
+      <button data-c="house">🚨 SEND THE HOUSE<br><span>more takeaways, more big plays allowed · your blitzers: ${ctx.bzTal} (${ctx.bzTal >= 81 ? "strong, good bet" : ctx.bzTal >= 76 ? "average" : "weak, risky"})</span></button>`
+      + (Math.abs(to - from) >= 5 ? `<button data-c="mix">🧠 FIX THE GAMEPLAN<br><span>your staff reworks the mix: pass ${from}% → ${to}%</span></button>` : "")
+      + `<button data-c="stay">📋 STICK TO THE PLAN<br><span>no changes, trust what you came in with</span></button>`;
+  } else if (ctx.type === "twopt") {
     situation = `TOUCHDOWN! Go for 2, or kick the extra point?`;
     btns = `<button data-c="go2">💪 GO FOR TWO<br><span>~48% — chart says this is the moment</span></button>
       <button data-c="kick">🦶 KICK THE XP<br><span>~96% — take the sure point</span></button>`;
@@ -1496,6 +1603,9 @@ function showDecisionPanel(ctx, onPick) {
 // good: true = it worked for the user, false = it did not, null = nothing to cheer or groan about.
 function callOutcome(ctx, choice, row) {
   const t = ctx.type || "4th", f = row.fourth || {};
+  if (t === "half") return { good: null,
+    setup: choice === "open" ? "🔥 The offense is opening it up" : choice === "house" ? "🚨 The defense is bringing everybody" : choice === "mix" ? "🧠 The staff redraws the gameplan" : "📋 No changes at the half",
+    out: "Second half is under way." };
   if (t === "twopt") return choice === "go2"
     ? { setup: "💪 They line up for two", good: row.conv === "2G", out: row.conv === "2G" ? "TWO POINTS — GOOD!" : "NO GOOD — stopped short!" }
     : { setup: "🦶 The extra point is up", good: row.points === 7 ? null : false, out: row.points === 7 ? "Extra point is good." : "MISSED the extra point!" };
@@ -1615,9 +1725,9 @@ function runTicker(myGame, results, done) {
   const step = () => {
     // COACH'S CALL: the next entry is a decision moment we haven't shown yet.
     // Pause, ask, re-sim the rest of the game with the choice, splice the log.
-    if (i < log.length && log[i].ask && decisionsLeft > 0 && weekHooks && weekHooks.captured) {
+    if (i < log.length && log[i].ask && (decisionsLeft > 0 || log[i].ask.type === "half") && weekHooks && weekHooks.captured) {
       const ctx = log[i].ask;
-      decisionsLeft--;
+      if (ctx.type !== "half") decisionsLeft--;   // the halftime adjustment is extra: it does not use up a crunch-time call
       // ONSIDE asks come AFTER the score is banked, and the choice doesn't change
       // that drive's outcome — so show the touchdown (and the real score) FIRST,
       // then ask. 4th/2-pt/ice stay pre-reveal: their choice changes the drive.
@@ -1712,7 +1822,7 @@ function advance() {
     const rng = weekRng();
     weekHooks = { teamId: S.teamId };
     const results = playWeek(rng, S.league, S.schedule, S.week, S.standings, aiStrategies(), S.coaches, coachMods, weatherFor, weekHooks);
-    S.scoutPts = Math.min(24, (S.scoutPts || 0) + 2); // scouts file weekly reports
+    S.scoutPts = Math.min(24, (S.scoutPts || 0) + DIFF().scout); // scouts file weekly reports
     // AI teams occasionally call about your players (trade window only)
     if (S.aiOffer && S.week > S.aiOffer.week + 2) S.aiOffer = null; // offer expired
     const inDeadline = S.week >= 6 && S.week <= 8;
@@ -1721,6 +1831,7 @@ function advance() {
       const opts = inDeadline
         ? { preferTeams: buyerTeams(), premium: 1.15 + rng.f() * 0.2 }   // contenders overpay
         : {};
+      opts.premiumMul = DIFF().offer;
       const offer = genAIOffer(rng, S.league, S.picks, S.teamId, S.futurePicks, opts);
       if (offer) {
         S.aiOffer = { ...offer, week: S.week };
@@ -1779,12 +1890,14 @@ function advance() {
     else delta -= 22;
     if (madePlayoffs) delta += 8;
     if (champion) delta += 30;
+    if (delta < 0) delta = Math.round(delta * DIFF().sec);   // difficulty: how hard the owner takes a bad year
     S.security = Math.max(0, Math.min(100, S.security + delta));
     S.yearbook = buildYearbook(s);
     const row = { season: S.seasonNum, record: `${s.w}-${s.l}`, champ: S.bracket.champion,
       awards: S.lastAwards, security: S.security, playoffs: madePlayoffs, teamId: S.teamId,
-      finish: playoffFinish() || "Missed the playoffs" };
+      finish: playoffFinish() || "Missed the playoffs", diff: DIFFS[S.diffLow] ? S.diffLow : diffKey() };
     S.history.push(row);
+    S.diffLow = diffKey();   // next season starts counting from the current level
     postDynastyScore();
     if (S.security <= 20 && S.seasonNum >= 2 && !champion) {
       S.phase = "fired";
@@ -2058,7 +2171,7 @@ function showSeasonCard(row, onClose = null) {
       ${d.leaders.map(l => `<p style="margin:3px 0">${l.label}: <b>${l.name}</b> <span class="dim">${l.line}</span></p>`).join("")}
       ${d.awards.length ? `<p class="win" style="margin:6px 0">🏅 ${d.awards.join(" · ")}</p>` : ""}
       ${d.allPro ? `<p style="margin:3px 0">★ ${d.allPro} All-Pro${d.allPro > 1 ? "s" : ""}</p>` : ""}
-      <p style="margin:10px 0 0">Dynasty Score <b style="color:#ffc62f">${d.score.toLocaleString()}</b> · Job ${d.security}%</p>`,
+      <p style="margin:10px 0 0">Dynasty Score <b style="color:#ffc62f">${d.score.toLocaleString()}</b> · Job ${d.security}%${DIFFS[row.diff] && row.diff !== "pro" ? ` · ${DIFFS[row.diff].icon} ${DIFFS[row.diff].name} season ×${DIFFS[row.diff].mult}` : ""}</p>`,
     extra: `<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
       <button class="sharebtn" data-act="copy">📋 Copy summary</button>
       <button class="sharebtn" data-act="img">🖼 Save image</button></div>
@@ -2119,6 +2232,10 @@ function setAgg(v) {
   S.strategy.aggression = Math.max(0.2, Math.min(0.8, (+v) / 100));
   save(); render();
 }
+function setFocus(k) {
+  S.strategy.focus = ["wr1", "qb", "run"].includes(k) ? k : "none";
+  save(); render();
+}
 function setDefAgg(v) {
   S.strategy.defAggression = Math.max(0.2, Math.min(0.8, (+v) / 100));
   save(); render();
@@ -2140,7 +2257,7 @@ function tradeToggle(side, pid) {
   const arr = side === "mine" ? S.tradeUI.mine : S.tradeUI.theirs;
   const i = arr.indexOf(pid);
   if (i === -1) arr.push(pid); else arr.splice(i, 1);
-  S.tradeUI.verdict = null;
+  S.tradeUI.verdict = null; S.tradeUI.counter = null;
   render();
 }
 function tradeTogglePick(side, key, future) {
@@ -2149,12 +2266,11 @@ function tradeTogglePick(side, key, future) {
     : (side === "mine" ? S.tradeUI.minePicks : S.tradeUI.theirPicks);
   const i = arr.indexOf(key);
   if (i === -1) arr.push(key); else arr.splice(i, 1);
-  S.tradeUI.verdict = null;
+  S.tradeUI.verdict = null; S.tradeUI.counter = null;
   render();
 }
-function tradePropose() {
-  const T = S.tradeUI;
-  if (!T || !tradesOpen()) return;
+// What the partner says to a package (T = a tradeUI-shaped selection). Pure: nothing is changed.
+function judgeTrade(T) {
   // selections are "round:origin" keys → resolve to exact {round, from} pick entries;
   // mid-draft, spent picks are dead assets — strip them so neither side trades a ghost
   const resolvePicks = (teamId, keys, book) => (keys || [])
@@ -2171,7 +2287,7 @@ function tradePropose() {
   const theirSalary = theirAssets.players.map(pid => S.league[T.partner].find(p => p.id === pid))
     .filter(Boolean).reduce((s, p) => s + (p.contract ? p.contract.salary : 0), 0);
   const lean = Math.max(0.85, Math.min(1.15, archetypeLean(arch, myAssets, T.partner, mood, theirSalary)));
-  const verdict = evalTrade(S.league, S.picks, S.teamId, T.partner, myAssets, theirAssets, sellerDiscount * mood * lean);
+  const verdict = evalTrade(S.league, S.picks, S.teamId, T.partner, myAssets, theirAssets, sellerDiscount * mood * lean * DIFF().trade, { needs: true });
   if (verdict.accept && sellerDiscount < 1) verdict.reason = "Deal! (fire-sale price — they're sellers)";
   else if (verdict.accept && mood < 0.96) verdict.reason = "Deal! (they were motivated — you caught them at the right time)";
   else if (!verdict.accept && mood > 1.06) verdict.reason = verdict.reason + " (they're asking a premium this week — try another team, or wait)";
@@ -2187,16 +2303,68 @@ function tradePropose() {
     const delta = inSalary - outSalary;
     // cap-reducing (or neutral) trades are ALWAYS legal — they're how you escape cap hell
     if (room !== Infinity && delta > 0 && delta > room) {
-      verdict.accept = false;
+      verdict.accept = false; verdict.short = false;
       verdict.reason = `You can't afford it — adds $${delta.toFixed(1)}M to payroll but you have $${room}M room.`;
     } else if (S.league[S.teamId].length - myAssets.players.length + incoming.length > ROSTER_MAX) {
-      verdict.accept = false;
+      verdict.accept = false; verdict.short = false;
       verdict.reason = "Your roster would exceed 60.";
     } else if (!legalAfterLoss(S.league[S.teamId], myAssets.players)) {
-      verdict.accept = false;
+      verdict.accept = false; verdict.short = false;
       verdict.reason = "That would leave YOUR depth chart illegally thin at a position.";
     }
   }
+  return { verdict, myAssets, theirAssets };
+}
+// 🤝 COUNTER-OFFER: when a proposal is short on value, the partner names the smallest single change that
+// would make him say yes: one more asset from you, or one of his own taken off the table. Every candidate
+// is run through judgeTrade, so a counter is always a deal he really accepts (and that your cap allows).
+function findCounter(T) {
+  const base = judgeTrade(T).verdict;
+  if (base.accept || !base.short) return null;
+  const gap = base.gap || 0, cands = [];
+  for (const k of S.picks[S.teamId].filter(pickLive)) { const key = k.round + ":" + k.from;
+    if (!T.minePicks.includes(key)) cands.push({ v: PICK_VALUE[k.round] || 0, add: { minePicks: key }, label: `your round-${k.round} pick` }); }
+  for (const k of S.futurePicks[S.teamId]) { const key = k.round + ":" + k.from;
+    if (!T.mineFPicks.includes(key)) cands.push({ v: (PICK_VALUE[k.round] || 0) * FUTURE_DISCOUNT, add: { mineFPicks: key }, label: `your next-year round-${k.round} pick` }); }
+  for (const p of S.league[S.teamId]) {
+    if (!T.mine.includes(p.id) && playerValue(p) >= 2) cands.push({ v: playerValue(p) * tradeFit(S.league[T.partner], p).mult, add: { mine: p.id }, label: `${p.pos} ${p.name} (${p.ovr})` }); }
+  cands.sort((a, b) => a.v - b.v);
+  const withAdd = c => { const T2 = { ...T, mine: [...T.mine], minePicks: [...T.minePicks], mineFPicks: [...T.mineFPicks] };
+    for (const [k, v] of Object.entries(c.add)) T2[k].push(v); return T2; };
+  let tries = 0;
+  for (const c of cands) {
+    if (c.v < gap * 0.85) continue;          // too small to close it
+    if (c.v > gap * 2.5 + 6 || ++tries > 12) break;   // he asks for a fair top-up, not your best player
+    if (judgeTrade(withAdd(c)).verdict.accept) return { ...c, text: `Add ${c.label} and it's a deal.` };
+  }
+  // or: he keeps one of the things you asked for
+  const theirs = [];
+  for (const pid of T.theirs) { const p = S.league[T.partner].find(x => x.id === pid); if (p) theirs.push({ v: playerValue(p), drop: { theirs: pid }, label: `${p.pos} ${p.name}` }); }
+  for (const key of T.theirPicks) theirs.push({ v: PICK_VALUE[+String(key).split(":")[0]] || 0, drop: { theirPicks: key }, label: `the round-${String(key).split(":")[0]} pick` });
+  for (const key of T.theirFPicks) theirs.push({ v: (PICK_VALUE[+String(key).split(":")[0]] || 0) * FUTURE_DISCOUNT, drop: { theirFPicks: key }, label: `the next-year round-${String(key).split(":")[0]} pick` });
+  if (theirs.length >= 2) {
+    theirs.sort((a, b) => a.v - b.v);
+    for (const c of theirs) {
+      const [k, v] = Object.entries(c.drop)[0];
+      const T2 = { ...T, [k]: T[k].filter(x => x !== v) };
+      if (judgeTrade(T2).verdict.accept) return { ...c, text: `Take ${c.label} out of it and it's a deal.` };
+    }
+  }
+  return null;
+}
+function acceptCounter() {
+  const T = S.tradeUI, c = T && T.counter;
+  if (!c || !tradesOpen()) return;
+  if (c.add) for (const [k, v] of Object.entries(c.add)) { if (!T[k].includes(v)) T[k].push(v); }
+  if (c.drop) for (const [k, v] of Object.entries(c.drop)) T[k] = T[k].filter(x => x !== v);
+  T.counter = null;
+  tradePropose();
+}
+function tradePropose() {
+  const T = S.tradeUI;
+  if (!T || !tradesOpen()) return;
+  const { verdict, myAssets, theirAssets } = judgeTrade(T);
+  T.counter = verdict.accept ? null : findCounter(T);
   T.verdict = verdict;
   if (verdict.accept) {
     const names = T.theirs.map(pid => (S.league[T.partner].find(p => p.id === pid) || {}).name).filter(Boolean);
@@ -2383,8 +2551,9 @@ function userExtend(playerId) {
   save(); render();
 }
 
-function acceptOffer() {
-  const o = S.aiOffer;
+function acceptOffer() { takeOffer(S.aiOffer, () => { S.aiOffer = null; }); }
+// carries out an incoming offer (a phone call about your player, or a bid on your trade block)
+function takeOffer(o, clear) {
   if (!o) return;
   const stillMine = o.wantIds.every(id => S.league[S.teamId].some(p => p.id === id));
   const stillTheirs = o.giveIds.every(id => S.league[o.from].some(p => p.id === id));
@@ -2392,7 +2561,7 @@ function acceptOffer() {
     (o.giveFPicks || []).every(r => S.futurePicks[o.from].some(k => k.round === r));
   if (!stillMine || !stillTheirs || !picksTheirs) {
     alert("The offer fell through — rosters changed since it was made.");
-    S.aiOffer = null; save(); render(); return;
+    clear(); save(); render(); return;
   }
   // same protections as manual trades: cap and roster room
   const incoming = o.giveIds.map(id => S.league[o.from].find(p => p.id === id)).filter(Boolean);
@@ -2413,10 +2582,34 @@ function acceptOffer() {
   execTrade(S.league, S.picks, S.teamId, o.from,
     { players: o.wantIds, picks: [] },
     { players: o.giveIds, picks: o.givePicks, fpicks: o.giveFPicks || [] }, S.futurePicks);
+  if (S.phase === "draft" && S.draft) resyncDraftSlots(S.draft.slots, S.draft.idx, S.picks);
   S.news.unshift({ week: S.week + 1, season: S.seasonNum,
     text: `TRADE: ${teamName(o.from)} land ${o.wantName}; ${teamName(S.teamId)} receive ${names.join(", ") || "picks"}${(o.givePicks.length || (o.giveFPicks || []).length) ? " + picks" : ""}` });
-  S.aiOffer = null;
+  clear();
   save(); render();
+}
+// 📣 TRADE BLOCK: shop up to three of your players. Bids are seeded on the week (and FA round), so looking
+// again cannot reroll them, but next week the market is new.
+const BLOCK_MAX = 3;
+function blockOffers(pid) {
+  const tick = S.phase === "freeagency" && S.fa ? "fa" + S.fa.round : S.phase === "draft" && S.draft ? "d" + S.draft.idx : "w" + S.week;
+  const rng = makeRng(Math.floor(hash01("block", S.seasonNum, tick, pid) * 2147483647) >>> 0);
+  const hot = deadlineWindow() ? 1.08 : 1;   // deadline buyers pay up
+  return genBlockOffers(rng, S.league, S.picks, S.futurePicks, S.teamId, pid,
+    { factor: DIFF().offer * hot, pickOk: () => S.phase !== "draft" });   // mid-draft, bids are players and next year's picks
+}
+function blockToggle(pid) {
+  if (!Array.isArray(S.block)) S.block = [];
+  const i = S.block.indexOf(pid);
+  if (i !== -1) S.block.splice(i, 1);
+  else if (S.block.length >= BLOCK_MAX) { alert(`You can shop ${BLOCK_MAX} players at a time. Take one off the block first.`); return; }
+  else S.block.push(pid);
+  save(); render();
+}
+function acceptBlockOffer(pid, idx) {
+  if (!tradesOpen()) return;
+  const o = blockOffers(pid)[idx];
+  takeOffer(o, () => { S.block = (S.block || []).filter(x => x !== pid); });
 }
 function rejectOffer() { S.aiOffer = null; save(); render(); }
 
@@ -2440,7 +2633,7 @@ function goRoster() { activeView = "roster"; render(); }
 function leadersFilter(cf) { leadersConf = cf; render(); }
 function prospectFilter(x) { prospectPos = x; render(); }
 
-window.__gm = { userDraftPick, userDraftPickById, userSignFA, userCut, setLean, setAgg, setDefAgg, hireCoach, promote, train, scout, dismissIntro, leadersFilter, prospectFilter, signStreet, acceptOffer, rejectOffer, userExtend, goRoster,
+window.__gm = { setDifficulty, setFocus, acceptCounter, blockToggle, acceptBlockOffer, userDraftPick, userDraftPickById, userSignFA, userCut, setLean, setAgg, setDefAgg, hireCoach, promote, train, scout, dismissIntro, leadersFilter, prospectFilter, signStreet, acceptOffer, rejectOffer, userExtend, goRoster,
   tradePartner, tradeToggle, tradeTogglePick, tradePropose, pcard, pcardByName, closePcard, hofCard, acceptPickTrade, declinePickTrade,
   exportSave, importSave, shopPlayer, seasonCard: () => showSeasonCard(S.history[S.history.length - 1]), resolveHoldout, setFranchiseTag, showSlots, switchSlot, newInSlot, deleteSlot, dismissPostGame };
 
@@ -2468,7 +2661,7 @@ function startOffseasonPipeline() {
 }
 
 function aiStrategies() {
-  const strategies = { [S.teamId]: S.strategy };
+  const strategies = { [S.teamId]: { ...S.strategy, edge: DIFF().edge } };
   for (const t of TEAMS) {
     if (t.id === S.teamId) continue;
     const sch = (S.coaches[t.id] || {}).scheme;
@@ -2691,6 +2884,9 @@ function buildLeagueOnce() { if (!_leaguePreview) _leaguePreview = buildLeague(m
 function quickStart() {
   const id = quickStartTeam();
   newFranchise(id, "strict");
+  // Quick Start promises a game right now: about 1 schedule in 17 gives this team a Week 1 bye, so draw again
+  // (a new seed = a new schedule) until it has an opponent.
+  for (let n = 0; n < 40 && !S.schedule[0].some(g => g.home === id || g.away === id); n++) newFranchise(id, "strict");
   S.quickStart = true; S.sawIntro = true;   // the welcome wall is replaced by the post-game card
   save(); activeView = "schedule"; render();
   setTimeout(() => { sfx.tick(); advance(); }, 350);
@@ -2717,13 +2913,16 @@ function showTeamPicker() {
         <label><input type="radio" name="capmode" value="strict" checked> Strict ($${CAP_LIMIT}M hard)</label>
         <label><input type="radio" name="capmode" value="soft"> Soft (+15% overage allowed)</label>
         <label><input type="radio" name="capmode" value="none"> No cap</label></p>
+      <p class="dim" style="margin:2px 0 2px">Difficulty:
+        ${Object.entries(DIFFS).map(([k, d]) => `<label class="tt" title="${d.blurb}"><input type="radio" name="diffmode" value="${k}" ${k === "pro" ? "checked" : ""}> ${d.icon} ${d.name}</label>`).join("\n        ")}
+        <span class="small">(you can change it later under Finances)</span></p>
       <div class="confs">${conf("AFC")}${conf("NFC")}</div>
       <div class="picklinks"><button id="pickFeedback">Send feedback</button>${saved ? `<button id="pickSlots">Saved franchises (${saved})</button>` : ""}<button id="pickRestore">Restore a backup</button></div>
     </div>`;
   $("#quickBtn").onclick = () => { sfx.tick(); quickStart(); };
   document.querySelectorAll(".tpick").forEach(b => b.onclick = () => {
     const mode = document.querySelector("input[name=capmode]:checked").value;
-    newFranchise(b.dataset.id, mode);
+    newFranchise(b.dataset.id, mode, document.querySelector("input[name=diffmode]:checked").value);
     activeView = "schedule";
     render();
   });

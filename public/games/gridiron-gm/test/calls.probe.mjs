@@ -5,13 +5,14 @@
 // everything before the call is untouched, and compares the results with what the buttons promise.
 import { makeRng } from "../src/rng.mjs";
 import { buildLeague } from "../src/players.mjs";
-import { simGame } from "../src/sim.mjs";
+import { simGame, TUNE } from "../src/sim.mjs";
+for (const k of ["OPEN_TD", "OPEN_TO", "HOUSE_TO", "HOUSE_TD"]) if (process.env[k]) TUNE[k] = +process.env[k];   // tuning aid
 
 const N = +process.argv[2] || 6000;
 const base = JSON.stringify(buildLeague(makeRng(1212)));
 const ids = Object.keys(JSON.parse(base));
 let pass = 0, fail = 0; const check = (m, c, x = "") => { if (c) pass++; else { fail++; console.log("FAIL", m, x); } };
-const play = (seed, A, B, me, decide) => { const lg = JSON.parse(base); return simGame(makeRng(seed), { id: A, players: lg[A] }, { id: B, players: lg[B] }, A, null, null, { teamId: me, decide }); };
+const play = (seed, A, B, me, decide) => { const lg = JSON.parse(base); return simGame(makeRng(seed), { id: A, players: lg[A] }, { id: B, players: lg[B] }, A, null, null, { teamId: me, decide: (ctx) => (ctx.type === "half" ? "stay" : decide(ctx)) }); };   // the halftime ask has its own section below
 const tally = {}; const add = (k, r) => { const t = tally[k] || (tally[k] = { n: 0 }); t.n++; t[r] = (t[r] || 0) + 1; };
 const CHOICES = { "4th": ["go", "kick", "punt"], twopt: ["go2", "kick"], onside: ["onside", "deep"], ice: ["ice", "hold"] };
 let kickNotKick = 0, puntNotPunt = 0, goPunted = 0, failSpotBad = 0, kickPred = 0, kickMade = 0, kickN = 0, goPred = 0, goConv = 0, goN = 0, noChoice = 0, badCtx = 0, autoChanged = 0;
@@ -45,6 +46,44 @@ for (let i = 0; i < N; i++) {
     if (ask.type === "ice") { const m = /(\d+)-yd attempt/.exec(row.scorer || ""); if (!m || +m[1] !== ask.dist) iceDistBad++; if (row.off === me || !/^FG/.test(row.result)) wrongDrive++; add("ice:" + c, row.result); }
   }
 }
+// ---- HALFTIME ADJUSTMENT: asked when tied or behind at the half; one second-half tilt.
+const H = { n: 0, prefixBad: 0, stayChanged: 0, notAsked: 0, leftover: 0, by: {} };
+const raw = (seed, A, B, me, decide) => { const lg = JSON.parse(base); return simGame(makeRng(seed), { id: A, players: lg[A] }, { id: B, players: lg[B] }, A, null, null, me ? { teamId: me, decide } : null); };
+const sc = (g, A, me) => (me === A ? g.scoreA - g.scoreB : g.scoreB - g.scoreA);
+for (let i = 0; i < N; i++) {
+  const A = ids[i % ids.length], B = ids[(i * 7 + 9) % ids.length]; if (A === B) continue;
+  const me = i % 2 ? A : B, seed = 500000 + i;
+  const g0 = raw(seed, A, B, me, () => null);
+  const idx = g0.log.findIndex((d) => d.ask && d.ask.type === "half");
+  let us = 0, them = 0; for (const d of g0.log.slice(0, 11)) { const mine = d.off === me; us += mine ? d.points : (d.defPoints || 0); them += mine ? (d.defPoints || 0) : d.points; }
+  if (idx < 0) { if (us <= them && us - them >= -24 && g0.log.length > 11) H.notAsked++; continue; }
+  const ask = g0.log[idx].ask; H.n++;
+  if (ask.us !== us || ask.them !== them || ask.diff > 0) H.notAsked++;
+  const plain = raw(seed, A, B, null);
+  const bucket = ask.diff <= -10 ? "down 10+" : ask.diff < 0 ? "down 1-9" : "tied";
+  for (const c of ["stay", "open", "house", "mix"]) {
+    const g = raw(seed, A, B, me, (ctx) => (ctx.type === "half" ? c : null));
+    for (let j = 0; j < idx; j++) { const a = g0.log[j], b = g.log[j]; if (!b || a.result !== b.result || a.points !== b.points || a.start !== b.start) { H.prefixBad++; break; } }
+    if (g.log.some((d) => d.ask && d.ask.type === "half")) H.leftover++;
+    if (c === "stay" && (g.scoreA !== plain.scoreA || g.scoreB !== plain.scoreB || g.log.length !== plain.log.length)) H.stayChanged++;
+    const hk = ask.bzTal == null ? [] : ["blitzers " + (ask.bzTal >= 81 ? "81+" : ask.bzTal >= 76 ? "76-80" : "<76")];
+    for (const k of ["all", bucket, ...(c === "house" || c === "stay" ? hk : [])]) { const t = H.by[k + ":" + c] || (H.by[k + ":" + c] = { n: 0, win: 0, margin: 0, pts: 0, to: 0, opp: 0 }); t.n++;
+      t.win += sc(g, A, me) > 0 ? 1 : 0; t.margin += sc(g, A, me);
+      for (const d of g.log.slice(idx)) { if (d.q === 5) continue; if (d.off === me) { t.pts += d.points; if (d.result === "TO") t.to++; } else t.opp += d.points; } }
+  }
+}
+console.log(`\nhalftime adjustment: asked in ${H.n} of ${N} games`);
+for (const k of Object.keys(H.by).sort()) { const t = H.by[k]; console.log("  " + k.padEnd(18), "n=" + String(t.n).padEnd(5), "win " + (100 * t.win / t.n).toFixed(1) + "%", " margin " + (t.margin / t.n).toFixed(2), " 2nd-half pts " + (t.pts / t.n).toFixed(2), " giveaways " + (t.to / t.n).toFixed(2), " allowed " + (t.opp / t.n).toFixed(2)); }
+const hb = (k) => H.by[k] || { n: 1, win: 0, margin: 0, pts: 0, to: 0, opp: 0 }; const hw = (k) => hb(k).win / hb(k).n;
+check("halftime: asked exactly when tied or behind (by 24 or fewer), with the real score", H.notAsked === 0, H.notAsked);
+check("halftime: nothing in the first half changes", H.prefixBad === 0, H.prefixBad);
+check("halftime: STICK TO THE PLAN is the same game as no call at all", H.stayChanged === 0, H.stayChanged);
+check("halftime: a decided call is not asked again", H.leftover === 0, H.leftover);
+check("halftime: OPEN IT UP scores more and gives it away more", hb("all:open").pts / hb("all:open").n > hb("all:stay").pts / hb("all:stay").n + 0.3 && hb("all:open").to > hb("all:stay").to * 1.1, "");
+const hm = (k) => hb(k).margin / hb(k).n;
+check("halftime: SEND THE HOUSE pays off more with strong blitzers than weak ones", hm("blitzers 81+:house") - hm("blitzers 81+:stay") > hm("blitzers <76:house") - hm("blitzers <76:stay"), "");
+check("halftime: no choice is a must-pick (each within 5 points of win% of standing pat)", ["open", "house", "mix"].every((c) => Math.abs(hw("all:" + c) - hw("all:stay")) < 0.05), ["open", "house", "mix"].map((c) => c + " " + (100 * (hw("all:" + c) - hw("all:stay"))).toFixed(1)).join(", "));
+check("halftime: OPEN IT UP is for when you are behind, not when it is tied", hw("down 10+:open") - hw("down 10+:stay") > hw("tied:open") - hw("tied:stay") && hw("down 1-9:open") - hw("down 1-9:stay") > hw("tied:open") - hw("tied:stay"), "");
 const pct = (t, k) => (100 * (t[k] || 0) / t.n).toFixed(1) + "%";
 console.log(`${moments} call moments in ${N} games\n`);
 console.log(`kicks: ${(100 * kickMade / kickN).toFixed(1)}% made vs ${(100 * kickPred / kickN).toFixed(1)}% shown (n=${kickN});  4th downs: ${(100 * goConv / goN).toFixed(1)}% converted vs ${(100 * goPred / goN).toFixed(1)}% shown (n=${goN})\n`);

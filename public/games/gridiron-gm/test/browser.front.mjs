@@ -68,6 +68,80 @@ for (const [tag, w, h, mob] of [['phone', 390, 844, true], ['small phone', 320, 
   const last = sent[sent.length - 1]; ok(sent.length === before + 1 && last.body.kind === 'idea' && /season card/.test(last.body.ctx.where) && last.body.message === 'more trades please', 'the season-card message is sent as an idea, marked as coming from the season card: ' + JSON.stringify(last && last.body));
   await wait(2000); ok(await page.evaluate(() => !document.querySelector('#pcard') && !!document.querySelector('#moment .revealbtn')), 'after sending, the form closes and the season card is still there');
   await ctx.close(); }
+// Difficulty, defensive focus, trade counter-offers, trade block and the halftime call (desktop + phone widths).
+for (const [tag, w, h, mob] of [['depth desktop', 1280, 800, false], ['depth phone', 390, 844, true]]) {
+  const ctx = await browser.createBrowserContext(); const page = await ctx.newPage(); await page.setViewport({ width: w, height: h, isMobile: mob, hasTouch: mob });
+  page.on('pageerror', (e) => errors.push(tag + ': ' + e.message)); const alerts = []; page.on('dialog', (d) => { alerts.push(d.message()); d.accept(); });
+  await page.goto('http://127.0.0.1:8098/index.html', { waitUntil: 'networkidle2' }); await wait(500);
+  const view = async (v) => { await page.evaluate((v) => document.querySelector(`nav button[data-view=${v}]`).click(), v); await wait(300); };
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  ok(await page.evaluate(() => document.querySelectorAll('input[name=diffmode]').length === 3 && document.querySelector('input[name=diffmode]:checked').value === 'pro'), tag + ': front door offers three difficulty levels, Pro preselected');
+  await page.evaluate(() => { document.querySelector('input[name=diffmode][value=legend]').click(); }); await page.evaluate(() => document.querySelector('.tpick[data-id=GB]').click()); await wait(500);
+  await view('finances');
+  ok(await page.evaluate(() => document.querySelector('#diffSel').value === 'legend' && /Legend|squeeze/.test(document.querySelector('#content').textContent)), tag + ': the franchise starts on the level picked at the door');
+  await page.select('#diffSel', 'rookie'); await wait(300);
+  ok(await page.evaluate(() => document.querySelector('#diffSel').value === 'rookie' && JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).diff === 'rookie' && JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).diffLow === 'rookie'), tag + ': difficulty can be changed in Finances and is saved (season counts at the easiest level used)');
+  await page.select('#diffSel', 'pro'); await wait(300);
+  ok(await page.evaluate(() => { const g = JSON.parse(localStorage.getItem('gridiron_gm_save_v1')); return g.diff === 'pro' && g.diffLow === 'rookie'; }), tag + ': moving back up does not erase that the season touched Rookie');
+  // defensive focus
+  await view('schedule');
+  const dc = await page.evaluate(() => { const c = [...document.querySelectorAll('.coachcard')].find((x) => /THIS WEEK:/.test(x.textContent)); return c ? c.textContent : ''; });
+  ok(/DC's read:/.test(dc) && /Yours: Base defense/.test(dc), tag + ': This Week shows the DC\'s read next to the OC\'s: ' + dc.slice(-160));
+  await view('roster'); await page.select('#focusSel', 'run'); await wait(300); await view('schedule');
+  ok(await page.evaluate(() => /Yours: Stack the box/.test(document.querySelector('#content').textContent) && JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).strategy.focus === 'run'), tag + ': the focus set on My Roster shows on This Week and is saved');
+  ok(await wide() <= 1, tag + ': schedule still fits the screen');
+  await view('roster'); ok(await wide() <= 1, tag + ': roster with the focus control fits the screen');
+  // trades: needs, counter-offer
+  await view('trades');
+  ok(await page.evaluate(() => /They need:/.test(document.querySelector('#content').textContent)), tag + ': Trade Center lists what the partner needs');
+  let counter = null;
+  for (const row of [12, 18, 24, 30, 8]) {
+    await page.evaluate((row) => { const sides = document.querySelectorAll('.divgrid > div'); for (const c of document.querySelectorAll('.divgrid input:checked')) c.click(); }, row); await wait(150);
+    await page.evaluate((row) => { document.querySelectorAll('.divgrid > div')[1].querySelectorAll('tr input[type=checkbox]')[row].click(); }, row); await wait(200);
+    await page.evaluate(() => [...document.querySelectorAll('button.advance')].find((b) => /PROPOSE/.test(b.textContent)).click()); await wait(300);
+    counter = await page.evaluate(() => { const c = document.querySelector('#counterBox'); return c ? c.textContent : null; });
+    if (counter) break;
+  }
+  ok(!!counter && /(Add|Take) .+ it's a deal/.test(counter), tag + ': asking for a player with nothing offered gets a counter-offer, not just a no: ' + counter);
+  ok(await page.evaluate(() => /REJECTED/.test(document.querySelector('#content').textContent)) && await wide() <= 1, tag + ': the rejection and the counter fit the screen');
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).league.GB.length);
+  await page.evaluate(() => document.querySelector('#counterBox button').click()); await wait(400);
+  const after = await page.evaluate(() => ({ txt: document.querySelector('#content').textContent, n: JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).league.GB.length, news: JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).news[0].text }));
+  ok(/ACCEPTED/.test(after.txt) && /TRADE:/.test(after.news) && after.n >= before, tag + ': accepting the counter makes the trade: ' + after.news);
+  // trade block
+  const shopped = await page.evaluate(() => { const b = document.querySelectorAll('.divgrid > div')[0].querySelectorAll('button.blk')[2]; const id = +/blockToggle\((\d+)\)/.exec(b.getAttribute('onclick'))[1]; b.click(); return id; }); await wait(400);
+  const blk = await page.evaluate(() => { const b = document.querySelector('#blockBox'); return b ? { txt: b.textContent, offers: b.querySelectorAll('button[onclick*=acceptBlockOffer]').length } : null; });
+  ok(!!blk && /YOUR TRADE BLOCK/.test(blk.txt) && (blk.offers > 0 || /No bids this week/.test(blk.txt)), tag + ': shopping a player opens the trade block with bids (or says there are none): ' + (blk && blk.offers));
+  ok(await wide() <= 1, tag + ': trade block fits the screen');
+  const again = await page.evaluate(() => { document.querySelector('nav button[data-view=roster]').click(); document.querySelector('nav button[data-view=trades]').click(); return document.querySelector('#blockBox').textContent; });
+  ok(again === blk.txt, tag + ': leaving and coming back does not reroll the bids');
+  if (blk.offers > 0) {
+    await page.evaluate(() => document.querySelector('#blockBox button[onclick*=acceptBlockOffer]').click()); await wait(400);
+    ok(await page.evaluate((id) => { const g = JSON.parse(localStorage.getItem('gridiron_gm_save_v1')); return !g.league.GB.some((p) => p.id === id) && !g.block.includes(id) && /TRADE:/.test(g.news[0].text) && !document.querySelector('#blockBox'); }, shopped), tag + ': accepting a bid moves the player and clears him off the block');
+  } else { await page.evaluate(() => document.querySelector('#blockBox button.danger').click()); await wait(300); ok(await page.evaluate(() => !document.querySelector('#blockBox')), tag + ': a player can be taken off the block'); }
+  for (let i = 0; i < 4; i++) await page.evaluate((i) => { const b = document.querySelectorAll('.divgrid > div')[0].querySelectorAll('button.blk:not(.on)')[i + 3]; if (b) b.click(); }, i); await wait(300);
+  ok(await page.evaluate(() => JSON.parse(localStorage.getItem('gridiron_gm_save_v1')).block.length === 3) && alerts.some((a) => /3 players at a time/.test(a)), tag + ': the block holds three players at most');
+  // halftime call: play games until one is tied or behind at the half
+  let half = null;
+  for (let gm = 0; gm < 6 && !half; gm++) {
+    await page.evaluate(() => document.querySelector('#advanceBtn').click());
+    for (let t = 0; t < 110 && !half; t++) { await wait(300);
+      const st = await page.evaluate(() => { const b = document.querySelector('#decisionBox:not(.reveal)'); const skip = document.querySelector('#tickerSkip');
+        return { box: b ? b.textContent : null, n: b ? b.querySelectorAll('button').length : 0, done: !!skip && /CONTINUE/.test(skip.textContent), fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1 }; });
+      if (st.box && /HALFTIME/.test(st.box)) half = st;
+      else if (st.box) await page.evaluate(() => document.querySelector('#decisionBox button').click());
+      else if (st.done) break; }
+    if (!half) { await page.evaluate(() => { document.querySelector('#tickerSkip').click(); document.querySelectorAll('#moment button.revealbtn').forEach((b) => b.click()); }); await wait(500); await page.evaluate(() => { const p = document.querySelector('#postGame button, .pgClose'); if (p) p.click(); }); }
+  }
+  ok(!!half && (half.n === 3 || half.n === 4) && /OPEN IT UP/.test(half.box) && /SEND THE HOUSE/.test(half.box) && /STICK TO THE PLAN/.test(half.box) && /your blitzers: \d+/.test(half.box) && half.fits, tag + ': a halftime adjustment is offered when tied or behind, and fits the screen: ' + (half && half.box.slice(0, 120)));
+  if (half) {
+    await page.evaluate(() => document.querySelector('#decisionBox button[data-c=house]').click()); await wait(700);
+    ok(await page.evaluate(() => /bringing everybody/.test((document.querySelector('#decisionBox') || {}).textContent || '')), tag + ': the choice is announced');
+    await wait(4500);
+    ok(await page.evaluate(() => !document.querySelector('#decisionBox:not(.reveal)') || !/HALFTIME/.test(document.querySelector('#decisionBox').textContent)), tag + ': the game carries on after the halftime call and does not ask it twice');
+  }
+  await ctx.close();
+}
 const sfxSrc = fs.readFileSync(new URL('../src/sfx.mjs', import.meta.url), 'utf8'), appSrc = fs.readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 const used = [...new Set([...appSrc.matchAll(/sfx\.([a-zA-Z]+)\(/g)].map((m) => m[1]))], missing = used.filter((n) => !new RegExp('\\n  ' + n + '\\(').test(sfxSrc));
 ok(missing.length === 0, 'every sound the game asks for exists: missing ' + missing.join(','));
