@@ -2,8 +2,7 @@
 
 (Working title was "Last Bastion" until 2026-12-10; folder, ids and save key were renamed the same day.)
 
-**Status 2026-12-10: v1 built in one session, headless + browser tested, registered `coming_soon`, NOT committed/pushed.**
-Next step: user playtest -> fixes -> flip `status` to `available` in `src/lib/games.ts`, add a `gameSeo.ts` entry, commit + push.
+**Status: RELEASED. Live and free to play at https://www.imaginex.games/play/last-bastion since 2026-12-10 (`status: "available"` in `src/lib/games.ts`, with a `gameSeo.ts` entry). Updated several times since; see the dated sections below.**
 (When committing games.ts / route.ts, remember the BREACH + route-dispatcher entries stay local — use the clean-copy trick.)
 
 ## What it is
