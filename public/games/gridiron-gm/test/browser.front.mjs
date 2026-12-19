@@ -56,6 +56,17 @@ for (const [tag, w, h, mob] of [['phone', 390, 844, true], ['small phone', 320, 
   await page.evaluate(() => window.__gm.closePcard()); await page.click('.tpick'); await wait(400); reply = 429;
   await page.evaluate(() => { document.querySelector('#moreBtn').click(); document.querySelector('#feedbackBtn').click(); }); await wait(200);
   ok(await page.evaluate(() => !!document.querySelector('#fbText') && !document.body.classList.contains('navopen')), 'Send feedback is in the phone menu and opens the form');
+  // Season card asks "what would you change?": give the save one finished season, reopen the card, and send from it.
+  await page.evaluate(() => { window.__gm.closePcard(); for (const k of Object.keys(localStorage)) { try { const g = JSON.parse(localStorage.getItem(k)); if (g && g.teamId && Array.isArray(g.history)) {
+    g.history.push({ season: 1, record: '10-7', champ: 'x', awards: [], security: 60, playoffs: true, teamId: g.teamId, finish: 'Lost in the Wild Card' }); localStorage.setItem(k, JSON.stringify(g)); } } catch (_) {} } });
+  await page.reload({ waitUntil: 'networkidle2' }); await wait(600); reply = 200; const before = sent.length;
+  await page.evaluate(() => window.__gm.seasonCard()); await wait(300);
+  ok(await page.evaluate(() => { const b = document.querySelector('#moment [data-act=ask]'); return !!b && /change/.test(b.textContent) && document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1; }), 'season card asks what the player would change, and fits a phone');
+  await page.click('#moment [data-act=ask]'); await wait(250);
+  ok(await page.evaluate(() => { const t = document.querySelector('#fbText'); const top = document.elementFromPoint(innerWidth / 2, t.getBoundingClientRect().top + 5); return document.querySelector('input[name=fbKind]:checked').value === 'idea' && top === t && !!document.querySelector('#moment'); }), 'the ask opens the form on top of the card, set to Idea');
+  await page.type('#fbText', 'more trades please'); await page.click('#fbSend'); await wait(400);
+  const last = sent[sent.length - 1]; ok(sent.length === before + 1 && last.body.kind === 'idea' && /season card/.test(last.body.ctx.where) && last.body.message === 'more trades please', 'the season-card message is sent as an idea, marked as coming from the season card: ' + JSON.stringify(last && last.body));
+  await wait(2000); ok(await page.evaluate(() => !document.querySelector('#pcard') && !!document.querySelector('#moment .revealbtn')), 'after sending, the form closes and the season card is still there');
   await ctx.close(); }
 const sfxSrc = fs.readFileSync(new URL('../src/sfx.mjs', import.meta.url), 'utf8'), appSrc = fs.readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
 const used = [...new Set([...appSrc.matchAll(/sfx\.([a-zA-Z]+)\(/g)].map((m) => m[1]))], missing = used.filter((n) => !new RegExp('\\n  ' + n + '\\(').test(sfxSrc));

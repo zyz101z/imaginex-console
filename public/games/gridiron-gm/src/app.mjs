@@ -2062,7 +2062,8 @@ function showSeasonCard(row, onClose = null) {
     extra: `<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
       <button class="sharebtn" data-act="copy">📋 Copy summary</button>
       <button class="sharebtn" data-act="img">🖼 Save image</button></div>
-      <p class="dim small sharemsg" style="min-height:1.2em;margin:6px 0 0"></p>`,
+      <p class="dim small sharemsg" style="min-height:1.2em;margin:6px 0 0"></p>
+      <p class="small" style="margin:8px 0 0"><button class="asklink" data-act="ask">💬 One season down. What would you change about this game?</button></p>`,
     btn: "ON TO THE OFFSEASON ▶", onClose });
   const msg = t => { div.querySelector(".sharemsg").textContent = t; };
   div.querySelector('[data-act="copy"]').onclick = async () => {
@@ -2077,6 +2078,10 @@ function showSeasonCard(row, onClose = null) {
       msg("Saved to your downloads.");
     } catch { msg("Couldn't build the image in this browser."); }
   };
+  // the one moment every player who finished a season sees: ask them directly (the form opens on top of this card)
+  div.querySelector('[data-act="ask"]').onclick = () => showFeedback({ kind: "idea", title: "💬 WHAT WOULD YOU CHANGE?",
+    lead: "You just finished a season. What was fun, what was confusing, what is missing? One line is plenty. No account or email needed.",
+    placeholder: "I wish the game…", tag: "season card" });
 }
 
 function userSignFA(playerId) {
@@ -2758,20 +2763,20 @@ if (window.parent !== window) {
 // The server enforces the real limits (size, rate, same-site); the checks here are just manners.
 const APP_VERSION = (() => { try { return new URL(import.meta.url).searchParams.get("v") || "dev"; } catch (_) { return "dev"; } })();
 let fbLastSent = 0;
-function showFeedback() {
+function showFeedback({ kind = "bug", title = "💬 SEND FEEDBACK", lead = "Found a bug? Want a feature? Tell the developer. No account or email needed.", placeholder = "What happened, or what would you like to see?", tag = "" } = {}) {
   closePcard();
   const div = document.createElement("div");
   div.id = "pcard";
   div.innerHTML = `<div class="pcBox" style="text-align:center;width:min(460px,94vw)">
     <button class="pcClose" onclick="__gm.closePcard()">✕</button>
-    <b>💬 SEND FEEDBACK</b>
-    <p class="dim small" style="margin:6px 0 0">Found a bug? Want a feature? Tell the developer. No account or email needed.</p>
+    <b>${title}</b>
+    <p class="dim small" style="margin:6px 0 0">${lead}</p>
     <div class="fbKinds">
-      <label><input type="radio" name="fbKind" value="bug" checked>🐞 Bug</label>
-      <label><input type="radio" name="fbKind" value="idea">💡 Idea</label>
-      <label><input type="radio" name="fbKind" value="other">💬 Other</label>
+      <label><input type="radio" name="fbKind" value="bug"${kind === "bug" ? " checked" : ""}>🐞 Bug</label>
+      <label><input type="radio" name="fbKind" value="idea"${kind === "idea" ? " checked" : ""}>💡 Idea</label>
+      <label><input type="radio" name="fbKind" value="other"${kind === "other" ? " checked" : ""}>💬 Other</label>
     </div>
-    <textarea id="fbText" maxlength="1000" placeholder="What happened, or what would you like to see?"></textarea>
+    <textarea id="fbText" maxlength="1000" placeholder="${placeholder}"></textarea>
     <input class="fbHp" id="fbSite" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
     <div class="dim small" style="display:flex;justify-content:space-between;margin:4px 2px 10px"><span>Sent with: game version, screen size, season and week.</span><span id="fbCount">0 / 1000</span></div>
     <button class="revealbtn" id="fbSend" style="margin-top:0">SEND</button>
@@ -2788,7 +2793,7 @@ function showFeedback() {
     if (message.length < 5) { say("Please write a little more."); return; }
     if (Date.now() - fbLastSent < 20000) { say("Just sent one — give it a few seconds."); return; }
     btn.disabled = true; btn.textContent = "SENDING…";
-    const where = S ? `S${S.seasonNum} W${(S.week || 0) + 1} ${S.phase} ${activeView}`.replace(/[^\w .:\-\/#]/g, "").slice(0, 60) : "front door";
+    const where = S ? `S${S.seasonNum} W${(S.week || 0) + 1} ${S.phase} ${tag || activeView}`.replace(/[^\w .:\-\/#]/g, "").slice(0, 60) : "front door";
     let status = 0;
     try {
       const r = await fetch("/api/feedback", { method: "POST", headers: { "Content-Type": "application/json" },
