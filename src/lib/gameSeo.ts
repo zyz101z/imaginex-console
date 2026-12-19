@@ -356,6 +356,34 @@ export const gameSeo: GameSeo[] = [
     ],
     keywords: ["tower defense game", "free tower defense online", "fantasy tower defense", "browser tower defense no download", "tower defense for ipad", "td game with heroes", "strategy game browser"],
   },
+  {
+    id: "dugout-dynasty",
+    seoTitle: "Dugout Dynasty — Free Retro Baseball Game with a Team You Build",
+    metaDescription:
+      "Play free pixel-art arcade baseball in your browser: pitch, bat, field and steal, then spend your winnings training a ball club up through six leagues. No download.",
+    tagline: "From the sandlot to the Legends League, one win at a time.",
+    about: [
+      "Dugout Dynasty is a free browser baseball game in the classic 8-bit arcade style, with a team that is yours to build. You play the games yourself: set up on the rubber, choose a fastball or a slow one and steer the pitch on its way to the plate; slide your batter in the box and time the swing; then run your fielder to the ball and make the throw.",
+      "Winning pays prize money, and money builds the club. Train a hitter's Power, Contact or Speed, sharpen a pitcher's Velocity, Break and Control, sign free agents and promising prospects, and set your batting order and starting pitcher before every game. Finish in the top two and you move up a league, to bigger ballparks, tougher opponents and bigger paydays.",
+      "There is plenty of baseball in it: power swings and bunts, stolen bases and hit-and-run plays, diving stops and leaping catches, double plays, sacrifice flies, hit batters and walk-off home runs with fireworks. Every game also sets three bonus goals for extra cash, and knockout cups offer a big prize if you can win three in a row.",
+    ],
+    features: [
+      "Play every pitch: steer your pitches, time your swings, and run the fielders yourself",
+      "Six leagues to climb, from the Sandlot to the Legends League, each with its own ballpark",
+      "Build the club with prize money: train any stat, sign free agents and prospects, set the lineup",
+      "Power swings, bunts, stolen bases, dives, jumps and double plays",
+      "Three bonus goals every game, knockout cups, season titles and a Dynasty Score leaderboard",
+      "Games of 3, 5 or 9 innings, an easy batting mode and automatic fielding for younger players",
+      "Keyboard and touch controls, with pixel-art players and ballparks",
+    ],
+    howToPlay: [
+      "Batting: move in the box with the arrow keys and press Space to swing as the ball reaches the plate. X is a power swing, Down + Space bunts, and Up sends a runner to steal.",
+      "Pitching: aim with the arrow keys and press Space. Hold Down for a fastball or Up for a slow ball, then steer the pitch left or right in the air.",
+      "Fielding: run the fielder with the yellow arrow to the ball. Press Space to dive or jump for it, then a direction + Space to throw to a base.",
+      "After the game, spend your prize money in the clubhouse on training and new players, then play the next one.",
+    ],
+    keywords: ["free baseball game online", "retro baseball game browser", "8-bit baseball game", "arcade baseball no download", "baseball team building game", "pixel baseball game", "baseball game for kids"],
+  },
 ];
 
 export const gameSeoById = (id: string) => gameSeo.find((g) => g.id === id);

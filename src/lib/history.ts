@@ -25,7 +25,7 @@ export const models: { name: string; from: string; note: string }[] = [
   { name: "Claude Opus 5", from: "July 2026", note: "Put Freight Nation on the shelf." },
   { name: "Claude Fable 5.1", from: "September 2026", note: "Crazy Golf Kingdom, plus updates to Gridiron GM and Tank Wars." },
   { name: "Claude Opus 5.5", from: "October 2026", note: "Console work and Gridiron GM updates." },
-  { name: "Claude Fable 5.2", from: "December 2026", note: "Last Bastion and this history page." },
+  { name: "Claude Fable 5.2", from: "December 2026", note: "Last Bastion, Dugout Dynasty and this history page." },
 ];
 
 export const history: HistoryEntry[] = [
@@ -97,4 +97,6 @@ export const history: HistoryEntry[] = [
   { date: "2026-12-12", kind: "update", game: "last-bastion", title: "Veteran towers and leaderboards", note: "Bosses retuned after playtests, a new sound engine and kill streaks." },
   { date: "2026-12-13", kind: "platform", title: "Player feedback inbox", note: "Players can now tell us what they think." },
   { date: "2026-12-18", kind: "update", game: "gridiron-gm", title: "Difficulty levels and a halftime call", note: "Smarter trades and a defensive focus too." },
+  { date: "2026-12-19", kind: "launch", game: "dugout-dynasty", builtWith: "Claude Fable 5.2", title: "Dugout Dynasty", note: "Retro arcade baseball where you pitch, bat, field and steal, then spend your winnings building a ball club up through six leagues." },
+  { date: "2026-12-19", kind: "platform", title: "The history page opens to everyone", note: "This page gets a link from the home page, and the home page now explains what ImagineX is, with every game and answers to common questions." },
 ];

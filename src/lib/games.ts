@@ -181,4 +181,17 @@ export const games: Game[] = [
     cartridgeLabelColor: "#ffd98a",
     status: "available",
   },
+  {
+    id: "dugout-dynasty",
+    title: "Dugout Dynasty",
+    description:
+      "Arcade baseball with a ball club you build. Pitch, bat, field and steal your way through six leagues, win prize money, train your players and sign free agents on the climb from the sandlot to the Legends League.",
+    genre: "Sports / Baseball",
+    cover: "/games/dugout-dynasty/cover.png",
+    url: "/games/dugout-dynasty/index.html",
+    color: "#ffcf4a",
+    cartridgeColor: "#14203a",
+    cartridgeLabelColor: "#ffcf4a",
+    status: "available",
+  },
 ];

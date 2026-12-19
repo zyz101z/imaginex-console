@@ -19,6 +19,7 @@ import {
 } from "@/lib/storage";
 import { containsProfanity } from "@/lib/profanity";
 import { getArrival } from "@/lib/arrival";
+import HomeAbout, { homeJsonLd } from "./HomeAbout";
 
 // --- Icons (inline SVGs) ---
 function IconHome({ className }: { className?: string }) {
@@ -97,14 +98,17 @@ function formatPlayTime(seconds: number): string {
 const publicGames = games.filter((g) => g.status === "available" && gameSeoById(g.id));
 
 function BootScreen({ onDone }: { onDone: () => void }) {
+  // the splash moves on by itself after three seconds, unless the visitor has scrolled down to read
+  const reading = useRef(false);
   useEffect(() => {
-    const timer = setTimeout(onDone, 3000);
+    const timer = setTimeout(() => { if (!reading.current) onDone(); }, 3000);
     return () => clearTimeout(timer);
   }, [onDone]);
 
   return (
+    <div className="fixed inset-0 bg-[#050510] z-50 overflow-y-auto" onScroll={(e) => { if (e.currentTarget.scrollTop > 40) reading.current = true; }}>
     <div
-      className="fixed inset-0 bg-[#050510] flex flex-col items-center justify-center z-50 cursor-pointer"
+      className="relative min-h-screen flex flex-col items-center justify-center cursor-pointer"
       onClick={onDone}
     >
       <div className="boot-logo flex flex-col items-center gap-6">
@@ -136,6 +140,8 @@ function BootScreen({ onDone }: { onDone: () => void }) {
           ))}
           <span className="text-gray-700"> · </span>
           <a href="/games" className="text-gray-400 hover:text-white">Browse all games →</a>
+          <span className="text-gray-700"> · </span>
+          <a href="/history" className="text-gray-400 hover:text-white">History of ImagineX</a>
         </p>
       </nav>
       <script
@@ -155,11 +161,20 @@ function BootScreen({ onDone }: { onDone: () => void }) {
         }}
       />
     </div>
+      {/* Under the splash: what ImagineX is, in words. See HomeAbout.tsx. */}
+      <HomeAbout />
+      <button onClick={onDone} className="block mx-auto mb-12 px-8 py-3 rounded-xl font-bold text-black bg-[var(--accent)] hover:brightness-110">
+        ▶ Open the console
+      </button>
+      {homeJsonLd.map((j, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(j) }} />
+      ))}
+    </div>
   );
 }
 
 // --- Profile Setup Modal ---
-function ProfileSetup({ onSave, subtitle = "Create your player profile", onCancel }: { onSave: (profile: PlayerProfile) => void; subtitle?: string; onCancel?: () => void }) {
+function ProfileSetup({ onSave, subtitle = "Create your player profile", onCancel, about = false }: { onSave: (profile: PlayerProfile) => void; subtitle?: string; onCancel?: () => void; about?: boolean }) {
   const [nickname, setNickname] = useState("");
   const [error, setError] = useState("");
   const colors = ["#4fc3f7", "#f44336", "#66bb6a", "#ffa726", "#ab47bc", "#26c6da", "#ef5350", "#8d6e63"];
@@ -176,7 +191,8 @@ function ProfileSetup({ onSave, subtitle = "Create your player profile", onCance
   };
 
   return (
-    <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-40 fade-in">
+    <div className={`fixed inset-0 z-40 fade-in ${about ? "bg-[#050510] overflow-y-auto" : "bg-black/80 flex items-center justify-center"}`}>
+      <div className={about ? "min-h-screen flex items-center justify-center" : "contents"}>
       <div className="bg-[var(--card-bg)] border border-[var(--accent)]/30 rounded-2xl p-8 max-w-md w-full mx-4 slide-up">
         <h2 className="text-2xl font-bold mb-2 glow-text text-[var(--accent)]">
           Welcome to ImagineX
@@ -221,6 +237,9 @@ function ProfileSetup({ onSave, subtitle = "Create your player profile", onCance
           </button>
         )}
       </div>
+      </div>
+      {about && <p className="-mt-14 mb-6 text-center text-xs text-gray-500">New here? Scroll down to see what ImagineX is ↓</p>}
+      {about && <HomeAbout />}
     </div>
   );
 }
@@ -926,6 +945,10 @@ function HomeView({
           </div>
         </div>
       )}
+
+      <div className="mt-14 border-t border-gray-800/60 -mx-6">
+        <HomeAbout showGames={false} />
+      </div>
     </div>
   );
 }
@@ -985,7 +1008,7 @@ export default function Console() {
   if (!booted) return <BootScreen onDone={handleBootDone} />;
   if (view === "playing" && selectedGame && (profile || guest))
     return <GamePlayer game={selectedGame} onExit={handleExitGame} onMoreGames={handleNavBack} onProfileSave={handleProfileSave} />;
-  if (profileLoaded && !profile) return <ProfileSetup onSave={handleProfileSave} subtitle={guest ? "Pick a nickname to keep your stats and scores" : undefined} />;
+  if (profileLoaded && !profile) return <ProfileSetup about onSave={handleProfileSave} subtitle={guest ? "Pick a nickname to keep your stats and scores" : undefined} />;
   if (!profileLoaded || !profile) return null;
 
   const navItems: { id: View; label: string; icon: React.ReactNode }[] = [
@@ -1022,6 +1045,9 @@ export default function Console() {
           ))}
         </nav>
 
+        <a href="/history" className="mx-3 mb-3 px-3 py-2 rounded-lg text-xs text-gray-500 hover:text-gray-200 hover:bg-white/5 transition">
+          The history of ImagineX →
+        </a>
         <div className="p-4 border-t border-gray-800/50">
           <div className="flex items-center gap-3">
             <div

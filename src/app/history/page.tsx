@@ -1,13 +1,14 @@
-// Hidden page: /history. The story of ImagineX: when each game launched and the big updates since.
-// Not linked from anywhere, not in the sitemap, and marked noindex. The data lives in src/lib/history.ts.
+// /history. The story of ImagineX: when each game launched and the big updates since.
+// Linked from the home page and in the sitemap (it was hidden until 2026-12-19). The data lives in src/lib/history.ts.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { games } from "@/lib/games";
 import { history, models, type HistoryEntry } from "@/lib/history";
 
 export const metadata: Metadata = {
-  title: "The History of ImagineX",
-  robots: { index: false, follow: false },
+  title: "The History of ImagineX — Every Game Launch and Major Update",
+  description: "The full timeline of the ImagineX web gaming console: when each free browser game launched, every major update since, and the AI models each game was built with.",
+  alternates: { canonical: "https://www.imaginex.games/history" },
 };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

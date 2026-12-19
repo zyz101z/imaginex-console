@@ -1,0 +1,185 @@
+# Dugout Dynasty — game design
+
+**Status (2026-12-19):** LIVE on imaginex.games (user said to add it to the shelf and the history page). `available` in
+`src/lib/games.ts`, a `gameSeo` entry (its /play page), the sitemap, `KNOWN_GAMES` in the leaderboard route and a launch
+entry in `history.ts`. Cover art `cover.png` is the user's. **Bump `DD_BUILD` in index.html on every release.**
+
+## The idea
+Arcade baseball where the team is the long game. You pitch and bat; winning pays prize money; money trains players,
+teaches pitches and signs free agents; a better club climbs six leagues. Original teams, players, look and rules of
+progression — inspired by the play-then-build loop of 8-bit baseball games, not a copy of any of them.
+
+## Playing a game (v2, 2026-12-18: classic 8-bit style)
+The user's verdict on v1 (behind-the-plate view, contact ring, pitching meter, watch-only fielding, code-drawn
+figures) was "graphics and game play are terrible". They chose: retro pixel art, classic 8-bit style play, and
+control of the fielders. v1's views were deleted; v2 is below.
+
+- **Look.** Everything in the match renders at 320x180 and is scaled 4x with no smoothing. Sprites are authored as
+  character grids in `src/ui/sprites.js` and coloured per team; ballparks are generated per pixel in `pixscene.js`
+  with a palette per league. The menus are still ordinary HTML.
+- **Batting (high view behind the plate).** ← → slide the batter in the box, Space / click / A swings. Contact needs
+  the ball within reach of the bat's sweet spot (reach from **Contact**) and a swing inside the timing window (also
+  Contact). Early pulls, late goes the other way; out on the end of the bat lifts the ball, in on the hands beats it
+  into the ground. Exit speed from **Power**. A pitch that misses the plate is a ball.
+  **Contact is judged on the bat as drawn** (user, 2026-12-19: "it says perfect timing and I swing right through it").
+  The sweet spot sits on the barrel; `BAT_TIP` / `BAT_HANDLE` (duel.js) are where the drawn bat ends and where his hands
+  are. With an on-time swing, any ball the bat is drawn over is contact: inside the Contact reach it plays normally,
+  outside it is a mishit (foul, or a weak grounder / pop-up). A miss means bad timing, a ball beyond the end of the bat,
+  or one in on the hands, and the note under the call says which. On an on-time swing the animation is snapped to the
+  contact frame (frame 4, bat flat across the plate) at the instant the ball is judged, so the picture is the verdict.
+  **`test/browser.contact.mjs` proves it**: thousands of swings, both hands, measuring the bat pixels on screen against
+  the ball. Re-run it after ANY change to the batter art, `batterHomeX`, `BALL_H` or the swing timing, and re-fit the
+  constants it reports. A person at the controls gets `HUMAN_EASE` (1.3x timing window and barrel); the computer's
+  batters do not, and their timing error (`aiBatPlan.tErr`) is what gives the user strikeouts.
+  The batter sheet is baked with the camera on the plate side of him (yaw 30 in bakeall.mjs) so he reads as a batter from
+  behind the plate; while waiting he waggles between frames 0 and 1.
+  Help for the person batting shrinks by league (`humanEase(tier)`: 1.3 at the sandlot to 1.05 in Legends). The computer's
+  batters are mostly on time and now and then fooled outright (`aiBatPlan.tErr`), more often after a change of speed and
+  with low Contact: that is where the user's strikeouts come from, so mixing speeds pays.
+  `node test/arcade.human.mjs` models novice / average / sharp human batters per league (win rate, AVG, K%).
+- **Sound**: the crowd bed is a quiet low-passed murmur that swells and fades, scaled by the ballpark's crowd level
+  (none at the sandlot). It was a steady band of hiss the user heard as running water (2026-12-19).
+- **Stale files** (2026-12-19): the user saw "hit a batter and nothing happens, no ball or strike". Cause: their browser
+  ran the new match.js with an old cached game.js. index.html now builds an import map that stamps every script
+  (`DD_FILES`, `DD_V`: per page load on localhost, `DD_BUILD` on the live site) and atlas.js stamps the sprite sheets.
+  **Add new script files to `DD_FILES`** (arcade.test.mjs fails if the list is wrong) and **bump `DD_BUILD` on every
+  release**. `applyEvent` now throws on a pitch result it does not know instead of doing nothing.
+- **Hit by pitch** (user request 2026-12-19): a pitch nobody swings at that crosses where the batter stands
+  (`hitsBatter`, `BODY_NEAR`/`BODY_FAR` in duel.js) hits him: `applyEvent(g, 'hbp')`, he takes first, forced runners
+  move up. Swing at it and it is just a strike. Computer pitchers lose one inside now and then (more with poor Control:
+  `aiPitchPlan` `wild`); you can slide away from it. Computer batters freeze on a pitch at their hands or body, so the
+  user can plunk one by steering inside (a slow ball bends furthest).
+- **Power swing** (X / B button): `POWER` in duel.js. Narrower timing window and less barrel for a harder, higher ball.
+- **Feel and looks added 2026-12-19** (user asked for more appeal and fun while away): ground shadows under every
+  player, runners shown standing on their bases in the batting view (`DUEL_BASES`), a fading trail behind the pitch and
+  the batted ball, hit-stop and screen shake scaled by how well the ball was hit, dust at landings / outs / safe calls,
+  camera flashes in the crowd, and call-outs for big moments (`situation()`: bases loaded, tying / winning run at the
+  plate, full count).
+- **Dives and jumps** (user pick 2026-12-19): with the ball loose, the button makes your fielder dive the way you push
+  (or at the ball) or, if the ball is in the air over him, jump. Constants `DIVE_*` / `JUMP_*` in fieldsim.js; sprites
+  `dive_s` / `jump_f` are hand-posed in the baker (poses `dive`, `jump`). A catch off his feet is a "GREAT CATCH / STOP".
+  Computer fielders do not leave their feet.
+- **Bunting** (user pick): ↓ + Space squares round (the contact frame is held), ← / → at contact aims it down a line.
+  `resolveBunt` in duel.js: soft roller, foul or pop-up chance grows toward the ends of the bat; a foul bunt with two
+  strikes is a strikeout; batter out at first with a runner moved up is a sacrifice (no at-bat). Computer batters do
+  not bunt yet.
+- **Home run moment** (user pick): a distance counter while the ball is in the air, then `startTrot` / `stepTrot`:
+  everybody jogs home (score ticks up as each crosses), fireworks if it is yours, A skips.
+- **Fielding / running bugs fixed while building those (all found by tracing and the fuzz):** a catcher with good
+  hands "fielded" any grounder at the instant of contact (nobody may glove a ball before his reaction time now);
+  throws went to bases nobody was covering yet (`coverTime`: computer holds the ball a beat, your throw double-clutches;
+  `recover` hands a bag to the nearest free infielder when its man goes after the ball); a runner sent back after a
+  caught fly could stick on the wrong base; two runners could end a play on one base and one vanished (`finish` now
+  seats one per base). The catcher fix lifted hitting in the top leagues (Legends AVG about .28 -> .40): retune there
+  if it feels too hot.
+- **Polish pass 2026-12-19** (user asked for a more professional look): `buildLight` lays a vignette and a tint for the
+  hour over every frame (warm at the evening park, cool with pools of floodlight at the two night parks); grass is mown
+  in a check (bands + a fan in the batting view, rings + wedges from above); dirt has a paler lip and a dark cut line
+  where it meets the grass, and the mound is lit on top; the crowd is drawn as seated figures (head over shirt, empty
+  seats, colours pulled toward the stand) instead of bright static; the ball is round and shaded with a seam; a 0.22 s
+  dissolve between the batting view and the field (`xf`, `snapCv`); everybody breathes (a 1 px bob, each in his own
+  time) and standing fielders turn to watch the ball (`idle_b`); the ball streaks off the bat during the hit-stop; a
+  ring where a ball is gloved; runners go head first into a base when a play is coming (the dive sprite); the score
+  bumps, the newest count dot pops and the batter / pitcher cards slide in when they change (CSS in index.html).
+- **Session of 2026-12-19 evening** (user away, "improve the game even more"):
+  - **Stealing.** While you bat, ↑ sends the runner(s) (`callSteal`; second with third open, first with second open, or
+    both). He breaks when the pitcher moves; if the pitch is not put in play the catcher throws (`resolveSteal` in duel.js:
+    `stealRun` by Speed against `catcherTime` by the catcher's Fielding + Arm, and the head start, which is longer on a slow
+    pitch). Roughly: an average runner against an average catcher is 10% on a fastball, 50% on a breaking ball, 95% on a
+    slow ball; +2 Speed makes it close to safe. A foul sends him back; ball four / hit batter cancel it; put in play, it is
+    a hit and run (`leads` in `createPlay` gives him a running start). Quick computer runners steal on you
+    (`aiSteal`, margin from `stealMargin`); a toast warns you and a fastball is the answer. The keys panel rates the
+    chance in words. `applySteal` in game.js keeps the book (SB / CS in the box score). Not yet: pick-offs, pitch-outs,
+    stealing home, steals in simulated games.
+  - **Bonus goals.** Three per game from `GOALS` in league.js (home run, hits, runs, strikeouts, steal, score first, win
+    by 3, hold them, few strikeouts, no errors), each paying 8-15% of the purse, fixed by the career game number
+    (`gameGoals`) so they do not re-roll. Shown in the clubhouse, the time-out menu and the payday; "live" ones toast the
+    moment they are met. Counts scale with game length.
+  - **Player of the game** on the post-game screen; SB column in the box score.
+  - **Switch fielder**: X / B hands control to the next-nearest of the three men closest to the ball (`input.switch`,
+    `ctrlLock` stops the game switching straight back).
+  - **Balance.** Legends hitting ran hot (.39). Two levers added: `STUFF_K` (duel.js: a pitcher's Velocity + Break above 3
+    fools computer batters more often, so training your arms now buys strikeouts) and `RANGE_SPD` / `RANGE_GLOVE`
+    (fieldsim.js: Fielding above 4 covers extra ground). Now: sandlot .270 / K 17% / 1.8 runs a team, county .319 / 13% /
+    2.6, Legends .342 / 13% / 3.2.
+  - The next-game panel scrolls if it has to and PLAY BALL sticks to its foot.
+- **Outfield wall** (pixscene.js): a wall face with panel seams, a cap, a shadow on the track, distance signs and foul
+  poles in both views; trees beyond it at the sandlot, banked rows of seats in the higher leagues.
+- **Controls panel** (`#keys`, right edge, keyboard only): shows the keys for the current job (batting / pitching /
+  fielding / running), filled by `setKeys()` in match.js. **Ball-in-play pace**: `FIELD_PACE` 1.3x in match.js
+  (x0.88 of that when fielding by hand); the user found real-time fielding too slow (2026-12-19).
+  "Timing only" (easy batting) lines the batter up for you.
+- **Pitching.** ← → set up on the rubber, Space pitches; hold ↓ for a fastball or ↑ for a slow ball at release, then
+  steer the ball in flight with ← →. **Velocity** = speed, **Break** = how hard it bends, **Control** = how little it
+  wanders on its own, **Stamina** = pitches before fatigue. Pitch types from v1 are gone (data kept, unused).
+- **Fielding (overhead, real time).** You control the fielder under the yellow arrow (the game picks the one best
+  placed and switches if the ball gets by him). Run to the ball; a cross-hair shows where a fly is coming down.
+  With the ball: direction + Space throws (→ first, ↑ second, ← third, ↓ home), Space alone picks the sensible base.
+  Hands off the stick, he drifts toward the ball at 60% speed. Force outs, tags, fly outs, tag-ups, doubled-off
+  runners and errors are all live. Play runs at 82% speed while you field. "Auto fielding" in the pause menu hands
+  it all to the computer.
+- **Running.** Your runners decide for themselves; Space sends them for an extra base, X calls them back.
+- **Touch.** On-screen stick plus A and B buttons (shown on touch devices).
+- 3 / 5 / 9 innings (default 3). League games can tie after 3 extra innings; cup and championship games always
+  produce a winner. 10-run mercy rule after the halfway inning. DH always on.
+
+## Stats (1-10)
+Hitters: Power, Contact, Speed, Fielding, Arm. Pitchers: Velocity, Break, Control, Stamina, plus 2-5 pitch types
+(Fastball, Sinker, Slider, Curveball, Changeup).
+Every player has a **ceiling** (`pot`, shown as stars): the most total stat points training can reach. Capped players
+are why the free-agent market matters.
+
+## Career
+- Six leagues: Sandlot → Town → County → State → Pro → Legends. Ballparks get bigger as you climb
+  (fence scale 0.78 → 1.04), so home runs stay possible early.
+- A season is 10 league games (6 teams, double round robin; the other games are simulated with the same engine).
+  Top two play a championship game. **Top two = promoted**; winning the final adds the title bonus and a trophy.
+  At Legends, each title makes the league a little stronger.
+- **Cups:** three-game knockouts with an entry fee and a big prize, one try per cup per season. A cup one league above
+  yours is open as a stretch goal.
+- **Money:** win bonus per game (25% for a loss, 50% for a tie), plus home runs, shutout and walk-off bonuses.
+- **Spending:** train a stat (cost rises steeply with level: `8 * level^2.5`), sign one of six free
+  agents (refreshed after every game, always one high-ceiling PROSPECT), release players for a small refund.
+  Roster limits: 12 hitters, 5 pitchers.
+- Pitchers who worked last game start tired; pick your starter before each game.
+- Leaderboard score ("Dynasty score") = wins×10 + titles×300 + cups×150 + league×200, posted to the console.
+
+## Code map
+```
+index.html                 page shell, all CSS, DOM for every screen, touch pad
+src/main.js                screens (title, new team, clubhouse, post-game), save file, main loop
+src/ui/match.js            the playable game: phases, HUD, drawing both pixel views
+src/ui/sprites.js          pixel sprites (character grids), per-team palettes, pixel line / ball helpers
+src/ui/pixscene.js         per-pixel ballpark backgrounds (duel view, overhead field), league palettes
+src/ui/input.js            keyboard + touch stick / buttons
+src/ui/audio.js            procedural sound effects; music files via music/tracks.json
+src/engine/duel.js         PLAYABLE pitch/bat model: steering, contact, computer pitcher and batter brains
+src/engine/fieldsim.js     PLAYABLE ball in play: real-time fielders, throws, runners, outs, computer brains
+src/engine/arcade.js       computer-vs-computer driver for the playable model (tests, balance)
+src/engine/atbat.js        statistical pitch/contact model (simulated league games, "sim to the end")
+src/engine/play.js         ball flight, fences, and the statistical play resolver
+src/engine/game.js         count / outs / innings / box score (applyEvent is shared by both models)
+src/engine/league.js       leagues, schedule, cups, payouts, training, market, roster moves
+src/engine/players.js      player and team generation, costs, names
+```
+Two baseball models on purpose: the playable one is stepped in real time; other teams' league games and
+"sim to the end" use the faster statistical one. They share stats, ball flight, parks and the box score.
+
+## Balance (measured, computer vs computer)
+Playable model (`node test/arcade.calib.mjs`): averages about .265-.380, strikeouts 8-15%, almost no walks (the
+computer pitcher is accurate; fits the style), 2-4 runs per team per nine, a one-point stat edge wins about 75%.
+Economy (`node test/career.mjs`, statistical model): about 150-200 games to reach Legends, roughly two seasons per
+league. Nobody has measured a human against the computer yet.
+
+## Music
+Drop mp3s into `music/` and list them in `music/tracks.json` (slots: `title`, `clubhouse`, `game`, `victory`).
+
+## Open questions for the next playtest
+1. Does the pixel look land? (Sprites are small and simple; more frames and detail are cheap to add.)
+2. Batting: is the timing window right? (`timingWindow`, `batReach`, pitch time in `newPitch`, all in duel.js.)
+3. Fielding: too fast, too slow, is the 60% drift assist welcome? (`0.82` play speed in match.js, drift in fieldsim.js.)
+4. Is the computer pitcher/batter too easy or too hard to beat?
+
+## Ideas not built yet
+Pick-offs and pitch-outs, computer bunts, per-runner control, pinch hitters, player traits, season awards, more
+sprite frames (side-on running, slides), a proper cover, daily challenge, home-run derby for cash.
