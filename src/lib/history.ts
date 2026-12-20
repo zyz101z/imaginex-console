@@ -99,4 +99,5 @@ export const history: HistoryEntry[] = [
   { date: "2026-12-18", kind: "update", game: "gridiron-gm", title: "Difficulty levels and a halftime call", note: "Smarter trades and a defensive focus too." },
   { date: "2026-12-19", kind: "launch", game: "dugout-dynasty", builtWith: "Claude Fable 5.2", title: "Dugout Dynasty", note: "Retro arcade baseball where you pitch, bat, field and steal, then spend your winnings building a ball club up through six leagues." },
   { date: "2026-12-19", kind: "platform", title: "The history page opens to everyone", note: "This page gets a link from the home page, and the home page now explains what ImagineX is, with every game and answers to common questions." },
+  { date: "2026-12-19", kind: "update", game: "dugout-dynasty", title: "Trades, a draft and the passing years", note: "Swap players with other clubs, draft a youngster each winter, and watch your veterans age and retire. Plus injuries, season awards, a club record book, and wind, rain and night games." },
 ];

@@ -7,6 +7,7 @@ export const BASES = [[0, 0], [B, B], [0, 2 * B], [-B, B], [0, 0]];
 export const FIELD_SPOTS = { P: [0, 59], C: [0, -4], '1B': [56, 80], '2B': [34, 132], SS: [-34, 132], '3B': [-56, 80], LF: [-140, 250], CF: [0, 300], RF: [140, 250] };
 export const fenceDist = (spDeg, park = 1) => (325 + 75 * Math.cos((2 * spDeg * Math.PI) / 180)) * park;
 export const WALL_H = 10;
+export const SLICK = 1.6;      // a wet ball: this many times the fumbles
 const G = 32.2;
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -17,14 +18,15 @@ export const throwSpeed = (p) => 95 + 4.5 * (p.arm ?? p.vel ?? 5);
 export const transferTime = (p) => 0.9 - 0.03 * (p.fld ?? 4);
 
 // ---- ball flight ----
-export function ballPath(ev, la, sp, park = 1) {
+// carry: the wind. 1 is still air; a ball hit high rides it all the way, a low liner hardly feels it.
+export function ballPath(ev, la, sp, park = 1, carry = 1) {
   const v = ev * 1.467, laR = (la * Math.PI) / 180, spR = (sp * Math.PI) / 180;
   const dir = [Math.sin(spR), Math.cos(spR)];
   const fence = fenceDist(sp, park);
   const path = { dir, fence, hr: false, air: la >= 7, wall: false };
   if (path.air) {
     const T = Math.max(0.3, (2 * v * Math.sin(laR)) / G);
-    const D = (0.72 * v * v * Math.sin(2 * laR)) / G;
+    const D = ((0.72 * v * v * Math.sin(2 * laR)) / G) * (1 + (carry - 1) * clamp((la - 7) / 13, 0, 1));
     const H = (Math.pow(v * Math.sin(laR), 2) / (2 * G)) * 0.9;
     const hAt = (s) => 3 * (1 - s) + 4 * H * s * (1 - s);
     path.T = T; path.D = D; path.H = H;
@@ -79,7 +81,7 @@ export function findFielder(path, fielders) {
 export function simulatePlay(rng, ctx) {
   const { ev, la, sp, batter, outs } = ctx;
   const park = ctx.park || 1;
-  const path = ballPath(ev, la, sp, park);
+  const path = ballPath(ev, la, sp, park, ctx.carry || 1);
   const fielders = Object.keys(FIELD_SPOTS).map((pos) => {
     const p = ctx.defense[pos] || {};
     const of = pos === 'LF' || pos === 'CF' || pos === 'RF';
@@ -117,7 +119,7 @@ export function simulatePlay(rng, ctx) {
   const F = got.f; let tf = got.t; const fp = got.pos;
   let caught = got.inAir;
   const hard = ev > 95 || (caught && tf - F.react > 0 && Math.hypot(F.at[0] - fp[0], F.at[1] - fp[1]) > F.speed * (tf - F.react) * 0.85);
-  const pErr = clamp(0.05 - 0.0045 * (F.p.fld ?? 4), 0.006, 0.06) * (hard ? 1.5 : 1);
+  const pErr = clamp(0.05 - 0.0045 * (F.p.fld ?? 4), 0.006, 0.06) * (hard ? 1.5 : 1) * (ctx.slick ? SLICK : 1);
   if (rng.chance(pErr)) { res.error = true; res.errorBy = F.pos; if (caught) { caught = false; events.push({ t: tf, kind: 'drop' }); } else events.push({ t: tf, kind: 'bobble' }); res.tErr = tf; tf += 1.35; }
   F.moves.push({ t0: Math.min(F.react, got.t), t1: got.t, from: F.at.slice(), to: fp.slice() });
   res.fielder = F.pos; res.tf = tf; res.fieldPos = fp; res.tCatch = got.t; res.caught = caught;

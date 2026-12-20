@@ -18,7 +18,7 @@ export function autoDuel(g, skill = 0.5) {
   return { pitch, kind: c.kind === 'miss' ? 'whiff' : c.kind, contact: c };
 }
 export function autoPlay(g, contact) {
-  const P = createPlay(g.rng, { ev: contact.ev, la: contact.la, sp: contact.sp, batter: batter(g), runners: g.bases, outs: g.outs, defense: defense(g), park: g.park });
+  const P = createPlay(g.rng, { ev: contact.ev, la: contact.la, sp: contact.sp, batter: batter(g), runners: g.bases, outs: g.outs, defense: defense(g), park: g.park, carry: g.carry, slick: g.slick });
   let n = 0; while (!P.done && n++ < 4000) stepPlay(P, DT, {});
   return P;
 }

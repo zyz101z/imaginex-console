@@ -29,9 +29,11 @@ export class Match {
     this.ctx = this.canvas.getContext('2d');
     this.lo = document.createElement('canvas'); this.lo.width = LW; this.lo.height = LH; this.lx = this.lo.getContext('2d'); this.lx.imageSmoothingEnabled = false;
     const home = this.g.teams[1];
-    this.bg = buildDuelBg(this.info.tierIdx, home.color, this.info.park);
-    this.fbg = buildFieldBg(this.info.tierIdx, this.info.park, home.color);
-    this.light = buildLight(this.info.tierIdx, LW * SCALE, LH * SCALE); this.snapCv = document.createElement('canvas'); this.snapCv.width = LW * SCALE; this.snapCv.height = LH * SCALE; this.xf = 0;
+    const wx = this.wx = this.info.wx || {};
+    this.bg = buildDuelBg(this.info.tierIdx, home.color, this.info.park, wx.sky);
+    this.fbg = buildFieldBg(this.info.tierIdx, this.info.park, home.color, wx.sky);
+    this.light = buildLight(this.info.tierIdx, LW * SCALE, LH * SCALE, wx);
+    const wxEl = $('wx'); if (wxEl) { wxEl.style.display = wx.short ? 'block' : 'none'; wxEl.innerHTML = wx.short ? `<i class="${wx.wind > 0 ? 'out' : wx.wind < 0 ? 'in' : ''}">${wx.wind > 0 ? '▲' : wx.wind < 0 ? '▼' : '•'}</i> ${wx.short}` : ''; } this.snapCv = document.createElement('canvas'); this.snapCv.width = LW * SCALE; this.snapCv.height = LH * SCALE; this.xf = 0;
     if (!hasAtlas()) throw new Error('player art failed to load');
     this.art = hasAtlas() ? [teamArt({ color: this.g.teams[0].color, away: true }), teamArt({ color: this.g.teams[1].color, away: false })] : null;
     this.input = new Input(this.canvas);
@@ -191,7 +193,7 @@ export class Match {
     if (kind === 'inplay') {
       sfx.crack(contact.q); this.fx.push({ kind: 'flash', t: 0, x: pitch.x, y: DU.PLATE_Y - BALL_H, life: 0.25 }); this.hitBall = true;
       const human = !this.userBatting, leads = {}; if (this.steal && this.steal.broke) for (const x of this.steal.list) leads[x.from] = clamp(this.steal.el / x.tr, 0.05, 0.75); this.steal = null;
-      this.P = createPlay(g.rng, { leads, ev: contact.ev, la: contact.la, sp: contact.sp, batter: b, runners: g.bases, outs: g.outs, defense: G.defense(g), park: g.park, humanDefense: human, humanOffense: this.userBatting });
+      this.P = createPlay(g.rng, { leads, ev: contact.ev, la: contact.la, sp: contact.sp, batter: b, runners: g.bases, outs: g.outs, defense: G.defense(g), park: g.park, carry: g.carry, slick: g.slick, humanDefense: human, humanOffense: this.userBatting });
       this.evI = 0; this.saidRuns = 0; this.heldRuns = 0; this.hitstop = 0.06 + 0.12 * contact.q; this.shake = 0.1 + 0.22 * contact.q; this.btrail = []; this.phase = 'contact'; this.t = 0; this.callout('', sub);
       const bp = f2p(0, 0); this.cam = { x: clamp(bp[0] - LW / 2, 0, fieldW - LW), y: clamp(bp[1] - LH * 0.7, 0, fieldH - LH) };
       return;
@@ -270,7 +272,7 @@ export class Match {
     const g = this.g, pen = G.bullpen(g, this.us), cur = g.pitcher[this.us], canSwap = this.phase === 'ready' || this.phase === 'change' || this.phase === 'intro';
     el.querySelector('.box').innerHTML = `<h2>Time out</h2>
       <p class="dim">On the mound for you: <b>${cur.name}</b> · ${g.pitchCount[this.us]} pitches · arm ${Math.round(G.pitcherStamina(g, this.us) * 100)}%</p>
-      <div class="pen">${!canSwap ? '<p class="dim">Pitching changes are made between pitches.</p>' : pen.length ? pen.map((p) => `<button class="btn small" data-p="${p.id}">Bring in ${p.name} <small>(${p.pos} · VEL ${p.vel} BRK ${p.brk} CTL ${p.ctl}${p.tired > 0.3 ? ' · tired' : ''})</small></button>`).join('') : '<p class="dim">Nobody left in the bullpen.</p>'}</div>
+      <div class="pen">${!canSwap ? '<p class="dim">Pitching changes are made between pitches.</p>' : pen.length ? pen.map((p) => `<button class="btn small" data-p="${p.id}">Bring in ${p.name} <small>(${p.pos} · VEL ${p.vel} BRK ${p.brk} CTL ${p.ctl}${p.tired > 0.3 ? ' · tired' : ''}${p.hurt ? ' · HURT' : ''})</small></button>`).join('') : '<p class="dim">Nobody left in the bullpen.</p>'}</div>
       ${(this.info.goals || []).length ? `<div class="goals"><h4>BONUS GOALS</h4>${this.info.goals.map((q) => { const ok = q.live ? goalMet(q, g, this.us) : null; return `<div class="${ok ? 'ok' : ''}"><span>${ok ? '✔ ' : ''}${q.text}</span><b>+$${q.amt}</b></div>`; }).join('')}</div>` : ''}
       <label class="chk"><input type="checkbox" id="assistchk" ${this.settings.assist ? 'checked' : ''}> Easy batting: your batter lines himself up, you just time the swing</label>
       <label class="chk"><input type="checkbox" id="autochk" ${this.settings.autoField ? 'checked' : ''}> Auto fielding: the computer runs and throws for your fielders</label>
@@ -420,7 +422,12 @@ export class Match {
     if (field) this.drawField(lx); else this.drawDuel(lx);
     const sh = this.shake > 0 ? Math.min(1, this.shake / 0.3) * 10 : 0, ox = sh ? Math.round((Math.random() - 0.5) * sh) : 0, oy = sh ? Math.round((Math.random() - 0.5) * sh) : 0;
     ctx.imageSmoothingEnabled = false; if (sh) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, LW * SCALE, LH * SCALE); } ctx.drawImage(this.lo, ox, oy, LW * SCALE, LH * SCALE);
+    if (this.light.mul) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = this.light.mul; ctx.fillRect(0, 0, LW * SCALE, LH * SCALE); ctx.globalCompositeOperation = 'source-over'; }
     ctx.drawImage(this.light, 0, 0);
+    if (this.wx.weather === 'rain') {      // rain falls on the finished picture: slanting streaks, a few of them close to the lens
+      const tk = this.time * 900, Wp = LW * SCALE, Hp = LH * SCALE;
+      for (let i = 0; i < 90; i++) { const near = i % 6 === 0, sp = near ? 1.5 : 1, x0 = hash01(i, 3) * (Wp + 200), y = (hash01(i, 5) * Hp + tk * sp * (0.8 + hash01(i, 9) * 0.4)) % (Hp + 40) - 20, x = x0 - y * 0.18; ctx.fillStyle = near ? 'rgba(214,226,255,.5)' : 'rgba(196,212,246,.32)'; for (let k = 0; k < (near ? 5 : 3); k++) ctx.fillRect(Math.round((x - k * 1.5) / 2) * 2, Math.round((y + k * 6) / 2) * 2, 2, 6); }
+    }
     if (this.xf > 0) { ctx.globalAlpha = Math.min(1, this.xf / 0.22); ctx.drawImage(this.snapCv, 0, 0); ctx.globalAlpha = 1; }
     if (!field) for (const p of this.pops) if (p.duel) { const sx = p.x * 4, sy = p.y * 4 - 80 - p.t * 40; ctx.globalAlpha = clamp(1.6 - p.t * 1.5, 0, 1); ctx.font = '900 30px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = OUTLINE; ctx.strokeText(p.text, sx, sy); ctx.fillStyle = p.col; ctx.fillText(p.text, sx, sy); ctx.globalAlpha = 1; }
     if (field) for (const p of this.pops) { if (p.duel) continue; const q = f2p(p.x, p.y), sx = (q[0] - this.cam.x) * SCALE, sy = (q[1] - this.cam.y) * SCALE - 70 - p.t * 40; ctx.globalAlpha = clamp(1.6 - p.t * 1.5, 0, 1); ctx.font = '900 30px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = OUTLINE; ctx.strokeText(p.text, sx, sy); ctx.fillStyle = p.col; ctx.fillText(p.text, sx, sy); ctx.globalAlpha = 1; }

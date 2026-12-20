@@ -1,7 +1,7 @@
 // Real-time ball in play: you (or the computer) run a fielder to the ball and throw to a base while the
 // runners go. Stepped with dt; field units are feet (home at 0,0, second base straight up +y).
 import { clamp } from './rng.js';
-import { ballPath, BASES, FIELD_SPOTS, runSpeed, fieldSpeed, reactTime, throwSpeed, transferTime, findFielder, fieldName, baseName, covered } from './play.js';
+import { ballPath, BASES, FIELD_SPOTS, runSpeed, fieldSpeed, reactTime, throwSpeed, transferTime, findFielder, fieldName, baseName, covered, SLICK } from './play.js';
 
 const D = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
 const throwT = (d, v) => (d / v) * (1 + Math.max(0, d - 120) / 450);
@@ -15,7 +15,7 @@ export const RANGE_SPD = 0.9, RANGE_GLOVE = 0.4;
 // ctx: { ev, la, sp, batter, runners:[p1,p2,p3], outs, defense:{P,C,1B..}, park, humanDefense, humanOffense,
 //        leads: { 1: 0..0.8, 2: .. } how far a runner who was stealing has already got (hit and run) }
 export function createPlay(rng, ctx) {
-  const park = ctx.park || 1, path = ballPath(ctx.ev, ctx.la, ctx.sp, park);
+  const park = ctx.park || 1, path = ballPath(ctx.ev, ctx.la, ctx.sp, park, ctx.carry || 1);
   const fielders = Object.keys(FIELD_SPOTS).map((pos, i) => {
     const p = ctx.defense[pos] || {}; const of = OF.includes(pos);
     const depth = of ? Math.min(clamp(0.78 + 0.035 * (ctx.batter.pow ?? 5), 0.8, 1.06), park * 1.02) : 1;
@@ -235,7 +235,7 @@ export function stepPlay(P, dt, input = {}) {
       if (D(f.x, f.y, b.x, b.y) > reach) continue;
       const inAir = b.mode === 'hit' && !b.ground && !P.landed;
       const hard = Math.hypot(b.vx, b.vy) > 105;
-      if (rng.chance(clamp(0.05 - 0.0045 * (f.p.fld ?? 4), 0.006, 0.06) * (hard ? 1.5 : 1))) {
+      if (rng.chance(clamp(0.05 - 0.0045 * (f.p.fld ?? 4), 0.006, 0.06) * (hard ? 1.5 : 1) * (P.ctx.slick ? SLICK : 1))) {
         P.error = true; P.errorBy = f.pos; f.cool = 0.9; P.events.push({ kind: 'error', t: P.t, x: f.x, y: f.y });
         const a = rng.range(0, 6.28); b.mode = 'loose'; b.vx = b.vx * 0.15 + Math.cos(a) * 14; b.vy = b.vy * 0.15 + Math.sin(a) * 14; P.landed = true; P.flyPending = false;
         break;

@@ -132,6 +132,41 @@ control of the fielders. v1's views were deleted; v2 is below.
 - 3 / 5 / 9 innings (default 3). League games can tie after 3 extra innings; cup and championship games always
   produce a winner. 10-run mercy rule after the halfway inning. DH always on.
 
+## Session of 2026-12-19 night: the club through the years (user picked 1, 2, 3, 4, 6, 11 from a list)
+All of it lives in `league.js` (pure data) and `main.js` (screens); `test/club.test.mjs` covers it.
+- **Ages.** Every player has an `age`, read off how much ceiling he has left (no extra dice, so a seed still makes the
+  same roster). Shown on every player row. Each winter (`advanceSeason` → `winter`) everybody is a year older: 23 and
+  under have a 60% chance of +1 in a stat for free; from 31 (`FADE_AGE`) a rising chance of -1 in a stat, and the
+  ceiling drops with it; from 35 (`RETIRE_AGE`) a 25/50/75/100% chance to retire. A retired starter is replaced by the
+  best bench man, or by a free call-up if the bench is empty; the staff is topped up to two pitchers. Only your club
+  ages: the computer clubs are still made fresh each season.
+- **The draft.** After every season `S.draft` holds three youngsters (two hitters, a pitcher, 18-20, flagged PROSPECT),
+  free. The lower you finished, the better their ratings and ceilings. If the roster is full you choose who is
+  released. You can pass. The pick waits in the save until it is made.
+- **Trades** (new Trades tab). One of yours for one of theirs from any of the five league clubs: hitter for hitter or
+  pitcher for pitcher, the incoming man takes the outgoing man's spot. `tradeValue` = training value x age factor
+  (1.1 young, 0.8 at 31-33, 0.55 at 34+) x 0.7 if hurt. They ask 1.15x for a normal player and 1.4x for their two best
+  (`STAR`); if yours is worth more they pay back half the difference, capped at 1.5 win bonuses. They refuse injured
+  players and anyone 35+. Three trades a season, none after game 7. Free-agent prices now use `tradeValue` too.
+- **Injuries.** After each game at most one new injury on your club (hitter 0.5% + age, pitcher 0.8%, +3% if he
+  started tired, +8% if worn out): out 1-5 games. A hurt man can still play, with every rating 2 lower
+  (`gameTeam` hands the match a marked-down copy; the real roster is never touched) and a 15% chance of making it
+  worse. PLAY BALL asks "Rest them / Play hurt"; resting subs in the best fit bench man. Cleared every winter.
+  Computer clubs do not get hurt.
+- **Season awards.** Stat lines are now kept for every player in the league (played and simulated games). At season's
+  end: MVP, Batting Champion, Home Run King, Pitcher of the Year. Each one your club wins pays half a win bonus. The
+  Standings tab shows the league leaders all season. Awards are kept in `S.career.awards` (last 80).
+- **Record book** (Trophies tab renamed Records). `S.book`: career leaders for everyone who has played for you
+  (kept after they leave), best in a season, best in a game, longest winning streak, best season.
+- **Weather and the hour.** `gameWeather` (seeded per game, shown before you play): day / evening / night (night only
+  from the County League up, where there are lights), clear / overcast / light rain, and wind in or out at 6-16 mph.
+  Wind changes how far a ball hit in the air carries, up to 7% (`ballPath` carry; liners are left alone); rain takes
+  2% off and makes fumbles 1.6x as likely (`SLICK`). The same park is relit for the hour (`buildLight`), rain is drawn
+  over the frame, and a chip under the scoreboard shows the wind.
+- Winter flow on the clubhouse screen: awards → "Over the winter" news → the draft. `S.offseason` holds the news until
+  it has been read, so closing the game mid-way loses nothing. Old saves load: `rehydrate` gives everybody an age.
+- Not done: rain delays, crosswinds, trades between computer clubs, injuries for computer clubs, multi-player trades.
+
 ## Stats (1-10)
 Hitters: Power, Contact, Speed, Fielding, Arm. Pitchers: Velocity, Break, Control, Stamina, plus 2-5 pitch types
 (Fastball, Sinker, Slider, Curveball, Changeup).

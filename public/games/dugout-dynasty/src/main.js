@@ -9,14 +9,14 @@ import * as audio from './ui/audio.js';
 import { sfx } from './ui/audio.js';
 import * as L from './engine/league.js';
 import { newGame } from './engine/game.js';
-import { getPlayer, statsOf, STAT_NAMES, STAT_HELP, overall, potStars, canUpgrade, statSum, teamOverall, TEAM_COLORS, PITCH_INFO, MAX_STAT } from './engine/players.js';
+import { getPlayer, statsOf, STAT_NAMES, STAT_HELP, overall, potStars, canUpgrade, statSum, teamOverall, TEAM_COLORS, PITCH_INFO, MAX_STAT, tradeValue, HURT_PENALTY } from './engine/players.js';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'dugout-dynasty-v1';
 const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const params = new URLSearchParams(location.search);
-let S = null, match = null, tab = 'team', ui = { starter: null, subId: null }, titleBg = null, last = performance.now();
+let S = null, match = null, tab = 'team', ui = { starter: null, subId: null, trade: { team: 0, mine: null, theirs: null } }, titleBg = null, last = performance.now();
 const cv = $('cv'), ctx = cv.getContext('2d');
 
 // ---------- plumbing ----------
@@ -53,7 +53,7 @@ function howTo() {
     <p><b class="gold">Pitching.</b> ← → set up on the rubber, Space throws. Hold ↓ for a fastball or ↑ for a slow one, then steer the ball with ← → while it is in the air. Start it off the plate and bring it back, or the other way round.</p>
     <p><b class="gold">Fielding.</b> You control the fielder with the yellow arrow: run him to the ball. Once he has it, hold a direction and press Space to throw: → first, ↑ second, ← third, ↓ home. Space alone throws to the smart base.</p>
     <p><b class="gold">Running.</b> Your runners go on their own. Space sends them for an extra base, X calls them back. While you bat, ↑ sends a runner to steal: quick men make it, and a slow pitch helps.</p>
-    <p><b class="gold">Building.</b> Wins pay prize money. Spend it in the clubhouse on training and free agents. Finish in the top two to move up a league.</p>`, [{ label: 'Got it' }]);
+    <p><b class="gold">Building.</b> Wins pay prize money. Spend it in the clubhouse on training and free agents, or swap players with other clubs on the Trades page. Finish in the top two to move up a league. Every winter your players get a year older and you draft a youngster.</p>`, [{ label: 'Got it' }]);
 }
 
 // ---------- new team ----------
@@ -90,6 +90,7 @@ function hub(first) {
   show('s-hub'); audio.music('clubhouse'); ui.subId = null;
   if (!ui.starter || !getPlayer(S.team, ui.starter)) ui.starter = L.suggestStarter(S.team).id;
   renderHub();
+  if (S.offseason || S.draft) winterNews();
   if (first) modal(`<h2>Welcome, skipper</h2><p>The <b class="gold">${esc(S.team.name)}</b> are yours. Right now they are a sandlot team with more heart than talent.</p><p>You have <b class="gold">${money(S.money)}</b> to start. Spend it on training in the <b>Team</b> tab, then hit <b>PLAY BALL</b>. Every win pays, and every dollar makes this club better.</p>`, [{ label: "Let's go" }]);
 }
 function renderHub() { renderTop(); renderNext(); renderTabs(); renderTab(); }
@@ -102,11 +103,12 @@ function renderNext() {
   if (!m) { el.innerHTML = '<h3>SEASON OVER</h3><button class="btn big" id="go">NEXT SEASON</button>'; $('go').onclick = () => { L.advanceSeason(S); save(); hub(); }; return; }
   const ps = S.team.rotation.map((id) => getPlayer(S.team, id));
   el.innerHTML = `<h3>NEXT GAME</h3><div class="dim" style="font-size:12px">${esc(m.label)} · ${esc(m.parkName)}${m.kind === 'cup' ? ' · lose and you are out' : ''}</div>
+    <div class="wxl" title="The wind changes how far a fly ball carries">${{ day: '☀️', dusk: '🌇', night: '🌙' }[m.wx.sky]}${m.wx.weather === 'rain' ? '🌧️' : m.wx.weather === 'overcast' ? '☁️' : ''} ${esc(m.wx.text)}</div>
     <div class="vs">${m.home ? 'vs' : 'at'} <span class="chip" style="background:${m.opp.color}"></span>${esc(m.opp.name)}</div>
     <div class="ovr"><div><b>${teamOverall(S.team)}</b><small>Your rating</small></div><div><b>${teamOverall(m.opp)}</b><small>Their rating</small></div><div><b class="gold">${money(m.purse)}</b><small>Win bonus</small></div></div>
     <div class="goals"><h4>BONUS GOALS</h4>${m.goals.map((q) => `<div><span>${q.text}</span><b>+${money(q.amt)}</b></div>`).join('')}</div>
     <h3 style="margin-top:6px">STARTING PITCHER</h3>
-    <div class="starters">${ps.map((p) => `<button data-s="${p.id}" class="${p.id === ui.starter ? 'sel' : ''}"><span>${esc(p.name)} <span class="dim">${p.pos}</span></span><span class="${p.tired > 0.3 ? 'tired' : 'dim'}">${p.tired > 0.6 ? 'worn out' : p.tired > 0.3 ? 'tired' : 'fresh'} · ${overall(p)}</span></button>`).join('')}</div>
+    <div class="starters">${ps.map((p) => `<button data-s="${p.id}" class="${p.id === ui.starter ? 'sel' : ''}"><span>${esc(p.name)} <span class="dim">${p.pos}</span></span><span class="${p.hurt || p.tired > 0.3 ? 'tired' : 'dim'}">${p.hurt ? 'HURT' : p.tired > 0.6 ? 'worn out' : p.tired > 0.3 ? 'tired' : 'fresh'} · ${overall(p)}</span></button>`).join('')}</div>${L.hurtStarters(S).length ? `<div class="tiny" style="color:#ff8a70">Hurt in your lineup: ${L.hurtStarters(S).map((p) => esc(p.name)).join(', ')}</div>` : ''}
     <div class="seg" style="margin-top:4px">${[3, 5, 9].map((n) => `<button data-n="${n}" class="${S.settings.innings === n ? 'sel' : ''}">${n} innings</button>`).join('')}</div>
     <div class="seg"><button data-a="0" class="${!S.settings.assist ? 'sel' : ''}">Slide and swing</button><button data-a="1" class="${S.settings.assist ? 'sel' : ''}">Timing only</button></div>
     <div style="flex:1"></div><button class="btn big" id="go">PLAY BALL</button>`;
@@ -115,7 +117,7 @@ function renderNext() {
   el.querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { S.settings.assist = b.dataset.a === '1'; save(); sfx.click(); renderNext(); }));
   $('go').onclick = () => startMatch();
 }
-const TABS = [['team', 'Team'], ['market', 'Free Agents'], ['table', 'Standings'], ['cups', 'Cups'], ['trophy', 'Trophies']];
+const TABS = [['team', 'Team'], ['market', 'Free Agents'], ['trade', 'Trades'], ['table', 'Standings'], ['cups', 'Cups'], ['trophy', 'Records']];
 function renderTabs() {
   const cupsOpen = L.CUPS.filter((c) => L.cupStatus(S, c).ok).length;
   $('tabs').innerHTML = TABS.map(([k, n]) => `<button data-k="${k}" class="${k === tab ? 'sel' : ''}">${n}${k === 'cups' && cupsOpen ? `<i>${cupsOpen}</i>` : ''}</button>`).join('');
@@ -131,8 +133,10 @@ function statCells(p, buy, fresh) {
 }
 function seasonLine(p) {
   if (p.isPitcher) { const s = p.pseason; return s && s.outs ? `${(s.outs / 3).toFixed(1)} IP · ${s.k} K · ${s.r} R` : `throws ${p.throws}`; }
-  const s = p.season; return s && s.ab ? `.${String(Math.round((s.h / s.ab) * 1000)).padStart(3, '0')} · ${s.hr} HR · ${s.rbi} RBI` : `bats ${p.bats}`;
+  const s = p.season; return s && s.ab ? `${s.h >= s.ab ? '1.000' : '.' + String(Math.round((s.h / s.ab) * 1000)).padStart(3, '0')} · ${s.hr} HR · ${s.rbi} RBI` : `bats ${p.bats}`;
 }
+const hurtTag = (p) => (p.hurt ? ` <span class="tag hurt" title="He can play, but every rating is ${HURT_PENALTY} lower and he may make it worse">HURT · ${p.hurt} game${p.hurt > 1 ? 's' : ''}</span>` : '');
+const brief = (p) => statsOf(p).map((k) => `<i>${STAT_NAMES[k].slice(0, 3).toUpperCase()}</i> ${p[k]}`).join(' ');
 function playerRow(p, group, i, fresh) {
   let acts = '';
   if (group === 'lineup') acts = `<div class="rowb"><button data-mv="${p.id}:-1" title="Move up the order">▲</button><button data-mv="${p.id}:1" title="Move down the order">▼</button></div>`;
@@ -141,7 +145,7 @@ function playerRow(p, group, i, fresh) {
   const pick = ui.subId && group === 'lineup';
   return `<div class="prow ${pick ? 'pick' : ''}" ${pick ? `data-into="${p.id}"` : ''}>
     <div class="pos">${group === 'lineup' ? p.pos : p.isPitcher ? p.pos : 'BN'}</div>
-    <div class="id"><b>${group === 'lineup' ? i + 1 + '. ' : ''}${esc(p.name)} ${p.prospect ? '<span class="tag">PROSPECT</span>' : ''}</b><small>${seasonLine(p)}</small><div class="stars" title="Ceiling: how far training can take him">${stars(p)} <span class="dim tiny">${p.pot - statSum(p)} left</span></div></div>
+    <div class="id"><b>${group === 'lineup' ? i + 1 + '. ' : ''}${esc(p.name)} </b><small>Age ${p.age} · ${seasonLine(p)}</small><div class="stars" title="Ceiling: how far training can take him">${stars(p)} <span class="dim tiny">${p.pot - statSum(p)} left</span>${p.prospect ? ' <span class="tag">PROSPECT</span>' : ''}${hurtTag(p)}</div></div>
     <div class="ov">${overall(p)}</div>${statCells(p, true, fresh)}<div class="acts">${acts}</div></div>`;
 }
 function renderTab(fresh) {
@@ -154,17 +158,30 @@ function renderTab(fresh) {
        <div class="grp"><span>PITCHERS</span></div>${t.rotation.map((id, i) => playerRow(P(id), 'pit', i, fresh)).join('')}`;
   } else if (tab === 'market') {
     const c = L.rosterCounts(S);
-    el.innerHTML = `<div class="note">New faces show up after every game. Hitters: ${c.hitters}/${L.MAX_HITTERS} · Pitchers: ${c.pitchers}/${L.MAX_PITCHERS}. A signed hitter starts on your bench.</div><div class="mk">${S.market.map((p) => { const ok = L.canSign(S, p); return `<div class="prow"><div class="pos">${p.pos}</div><div class="id"><b>${esc(p.name)} ${p.prospect ? '<span class="tag">PROSPECT</span>' : ''}</b><small>${p.isPitcher ? 'throws ' + p.throws : 'bats ' + p.bats}</small><div class="stars">${stars(p)}</div></div><div class="ov">${overall(p)}</div><div class="price"><b>${money(p.price)}</b><button class="btn small" data-sign="${p.id}" ${ok.ok ? '' : 'disabled'} title="${ok.why || ''}">Sign</button>${ok.ok ? '' : `<div class="tiny dim">${ok.why}</div>`}</div>${statCells(p, false)}</div>`; }).join('') || '<div class="dim">Nobody available right now.</div>'}</div>`;
+    el.innerHTML = `<div class="note">New faces show up after every game. Hitters: ${c.hitters}/${L.MAX_HITTERS} · Pitchers: ${c.pitchers}/${L.MAX_PITCHERS}. A signed hitter starts on your bench.</div><div class="mk">${S.market.map((p) => { const ok = L.canSign(S, p); return `<div class="prow"><div class="pos">${p.pos}</div><div class="id"><b>${esc(p.name)} ${p.prospect ? '<span class="tag">PROSPECT</span>' : ''}</b><small>Age ${p.age} · ${p.isPitcher ? 'throws ' + p.throws : 'bats ' + p.bats}</small><div class="stars">${stars(p)}</div></div><div class="ov">${overall(p)}</div><div class="price"><b>${money(p.price)}</b><button class="btn small" data-sign="${p.id}" ${ok.ok ? '' : 'disabled'} title="${ok.why || ''}">Sign</button>${ok.ok ? '' : `<div class="tiny dim">${ok.why}</div>`}</div>${statCells(p, false)}</div>`; }).join('') || '<div class="dim">Nobody available right now.</div>'}</div>`;
+  } else if (tab === 'trade') {
+    const open = L.tradeOpen(S), tr = ui.trade, T = S.season.teams[tr.team] || S.season.teams[0];
+    const mine = getPlayer(t, tr.mine), theirs = getPlayer(T, tr.theirs);
+    const order = (tm) => [...tm.lineup, ...tm.bench, ...tm.rotation].map((id) => getPlayer(tm, id)).filter(Boolean);
+    const row = (p, side, other) => { const off = other && other.isPitcher !== p.isPitcher, sel = (side === 'mine' ? tr.mine : tr.theirs) === p.id; return `<div class="trow ${sel ? 'sel' : ''} ${off ? 'off' : ''}" data-${side}="${p.id}"><span class="pos">${p.isPitcher ? p.pos : (side === 'mine' ? t : T).bench.includes(p.id) ? 'BN' : p.pos}</span><span class="nm"><b>${esc(p.name)}${p.hurt ? ' <span class="tag hurt">HURT</span>' : ''}${side === 'theirs' && L.isStar(T, p) ? ' <span class="tag star">STAR</span>' : ''}</b><small>Age ${p.age} · ${brief(p)}</small></span><span class="st">${stars(p)}</span><b class="ov">${overall(p)}</b><em>${money(tradeValue(p))}</em></div>`; };
+    let deal = '<span class="dim">Pick one of your players and one of theirs.</span>', can = false;
+    if (!open.ok) deal = `<span class="dim">${open.why}.</span>`;
+    else if (mine && theirs) { const q = L.tradeQuote(S, tr.team, mine.id, theirs.id); can = q.ok; deal = q.ok ? `<span><b>${esc(mine.name)}</b> for <b>${esc(theirs.name)}</b>: ${q.cash > 0 ? `you add <b class="gold">${money(q.cash)}</b>` : q.cash < 0 ? `they add <b class="gold">${money(-q.cash)}</b>` : 'a straight swap'}</span>` : `<span style="color:#ff8a70">${q.why}.</span>`; }
+    else if (mine || theirs) deal = `<span class="dim">Now pick ${mine ? 'the player you want from the ' + esc(T.short) : 'who you are offering'}.</span>`;
+    el.innerHTML = `<div class="note">Swap one of your players for one of theirs: a hitter for a hitter, a pitcher for a pitcher, with money to even it up. Clubs ask extra for their two best men (<span class="tag star">STAR</span>), pay less for older players, and will not take an injured one. ${open.ok ? `<b class="gold">${open.left} trade${open.left > 1 ? 's' : ''} left this season</b>; the deadline is after game ${L.TRADE_DEADLINE}.` : ''}</div>
+      <div class="seg tteams">${S.season.teams.map((x, i) => `<button data-tt="${i}" class="${i === tr.team ? 'sel' : ''}"><span class="chip" style="background:${x.color}"></span>${esc(x.short)} <small>${teamOverall(x)}</small></button>`).join('')}</div>
+      <div class="tr2"><div><div class="grp"><span>YOUR CLUB</span><span class="dim">VALUE</span></div>${order(t).map((p) => row(p, 'mine', theirs)).join('')}</div><div><div class="grp"><span>${esc(T.name.toUpperCase())}</span><span class="dim">VALUE</span></div>${order(T).map((p) => row(p, 'theirs', mine)).join('')}</div></div>
+      <div class="deal">${deal}<button class="btn small" id="tr-go" ${can ? '' : 'disabled'}>Make the trade</button></div>`;
   } else if (tab === 'table') {
     const st = L.standings(S);
     el.innerHTML = `<div class="note">${S.season.stage === 'league' ? `Finish in the top two after ${L.SEASON_GAMES} games to play for the title${S.tier < 5 ? ' and move up to the ' + L.TIERS[S.tier + 1].name : ''}.` : S.season.stage === 'final' ? 'Championship game is next!' : 'Season complete.'}</div>
       <table class="std"><tr><th></th><th>TEAM</th><th>W</th><th>L</th><th>T</th><th>RUNS</th><th>ALLOWED</th><th>RATING</th></tr>${st.map((r, i) => `<tr class="${r.i === 0 ? 'me' : ''} ${i === 1 ? 'cut' : ''}"><td>${i + 1}</td><td><span class="chip" style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${r.team.color};margin-right:6px"></span>${esc(r.team.name)}</td><td>${r.w}</td><td>${r.l}</td><td>${r.t}</td><td>${r.rf}</td><td>${r.ra}</td><td>${teamOverall(r.team)}</td></tr>`).join('')}</table>
-      ${S.season.last.length ? `<div class="grp" style="margin-top:14px"><span>AROUND THE LEAGUE</span></div>${S.season.last.map((x) => `<div class="dim" style="padding:2px 6px">${esc(x.a)} ${x.sa}, ${esc(x.h)} ${x.sh}</div>`).join('')}` : ''}`;
+      ${S.season.last.length ? `<div class="grp" style="margin-top:14px"><span>AROUND THE LEAGUE</span></div>${S.season.last.map((x) => `<div class="dim" style="padding:2px 6px">${esc(x.a)} ${x.sa}, ${esc(x.h)} ${x.sh}</div>`).join('')}` : ''}` + leadersHtml();
   } else if (tab === 'cups') {
     el.innerHTML = `<div class="note">Cups are three-game knockouts: pay the entry fee, win all three, take the prize. One try at each cup per season.${S.cup ? ' <b class="gold">You are in a cup right now.</b>' : ''}</div>` + L.CUPS.map((c) => { const s = L.cupStatus(S, c); return `<div class="cup"><div class="t">🏆</div><div><b>${c.name}</b><div class="dim tiny">${L.TIERS[c.tier].short} level opposition</div></div><div class="r"><div>Prize <b class="gold">${money(c.prize)}</b></div><div class="tiny dim">Entry ${money(c.entry)}</div></div><button class="btn small" data-cup="${c.id}" ${s.ok ? '' : 'disabled'}>${s.ok ? 'Enter' : 'Locked'}</button>${s.ok ? '' : `<div class="tiny dim" style="width:150px">${s.why}</div>`}</div>`; }).join('');
   } else {
     const c = S.career;
-    el.innerHTML = `<div class="note">Career: ${c.w} wins, ${c.l} losses${c.t ? ', ' + c.t + ' ties' : ''} · ${c.hr} home runs · ${money(c.earned)} earned · Dynasty score <b class="gold">${L.dynastyScore(S)}</b></div>` + (c.trophies.length ? c.trophies.slice().reverse().map((tr) => `<div class="cup"><div class="t">${tr.cup ? '🏆' : '👑'}</div><div><b>${tr.name}${tr.cup ? '' : ' champions'}</b><div class="dim tiny">Season ${tr.season}</div></div></div>`).join('') : '<div class="dim" style="padding:20px;text-align:center">The trophy case is empty. Go fill it.</div>');
+    el.innerHTML = `<div class="note">Career: ${c.w} wins, ${c.l} losses${c.t ? ', ' + c.t + ' ties' : ''} · ${c.hr} home runs · ${money(c.earned)} earned · Dynasty score <b class="gold">${L.dynastyScore(S)}</b></div>` + (c.trophies.length ? c.trophies.slice().reverse().map((tr) => `<div class="cup"><div class="t">${tr.cup ? '🏆' : '👑'}</div><div><b>${tr.name}${tr.cup ? '' : ' champions'}</b><div class="dim tiny">Season ${tr.season}</div></div></div>`).join('') : '<div class="dim" style="padding:20px;text-align:center">The trophy case is empty. Go fill it.</div>') + recordsHtml();
   }
   el.scrollTop = keepScroll;
   el.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => { const [id, k] = b.dataset.up.split(':'); if (L.train(S, +id, k)) { sfx.upgrade(); save(); renderTop(true); renderNext(); renderTab(id + ':' + k); } else sfx.deny(); }));
@@ -173,17 +190,83 @@ function renderTab(fresh) {
   el.querySelectorAll('[data-into]').forEach((b) => (b.onclick = (e) => { if (e.target.closest('button')) return; L.swapIn(S, +b.dataset.into, ui.subId); ui.subId = null; sfx.upgrade(); save(); renderHub(); }));
   el.querySelectorAll('[data-rel]').forEach((b) => (b.onclick = async () => { const p = getPlayer(S.team, +b.dataset.rel), ok = L.canRelease(S, p); if (!ok.ok) { sfx.deny(); await modal(`<h2>Can't do that</h2><p>${ok.why}.</p>`, [{ label: 'OK' }]); return; } if ((await modal(`<h2>Release ${esc(p.name)}?</h2><p>He leaves for good. You get ${money(L.releaseValue(p))} back.</p>`, [{ label: 'Keep him', cls: 'dark', value: 0 }, { label: 'Release', cls: 'red', value: 1 }])) === 1) { L.release(S, p.id); if (ui.starter === p.id) ui.starter = L.suggestStarter(S.team).id; sfx.cash(); save(); renderHub(); } }));
   el.querySelectorAll('[data-teach]').forEach((b) => (b.onclick = async () => { const p = getPlayer(S.team, +b.dataset.teach), cost = Math.round(L.pitchCost(p) / 10) * 10, opts = L.learnable(p); const pick = await modal(`<h2>Teach ${esc(p.name)} a pitch</h2><p>A new pitch gives hitters one more thing to guess at. Cost: <b class="gold">${money(cost)}</b>${S.money < cost ? ' (you cannot afford it yet)' : ''}.</p>`, [...opts.map((t) => ({ label: PITCH_INFO[t].name, value: t, cls: S.money < cost ? 'dark' : '' })), { label: 'Never mind', cls: 'dark', value: 0 }]); if (pick && L.teachPitch(S, p.id, pick)) { sfx.upgrade(); save(); renderHub(); } else if (pick) sfx.deny(); }));
+  el.querySelectorAll('[data-tt]').forEach((b) => (b.onclick = () => { ui.trade = { team: +b.dataset.tt, mine: ui.trade.mine, theirs: null }; sfx.click(); renderTab(); }));
+  el.querySelectorAll('[data-mine]').forEach((b) => (b.onclick = () => { const id = +b.dataset.mine; ui.trade.mine = ui.trade.mine === id ? null : id; sfx.click(); renderTab(); }));
+  el.querySelectorAll('[data-theirs]').forEach((b) => (b.onclick = () => { const id = +b.dataset.theirs; ui.trade.theirs = ui.trade.theirs === id ? null : id; sfx.click(); renderTab(); }));
+  if ($('tr-go')) $('tr-go').onclick = async () => {
+    const tr = ui.trade, T = S.season.teams[tr.team], a = getPlayer(S.team, tr.mine), b = getPlayer(T, tr.theirs), q = L.tradeQuote(S, tr.team, tr.mine, tr.theirs); if (!q.ok) { sfx.deny(); return; }
+    if ((await modal(`<h2>Shake on it?</h2><p><b>${esc(a.name)}</b> goes to the ${esc(T.name)}. <b class="gold">${esc(b.name)}</b> joins your club${a.isPitcher ? '' : ' and takes over his spot'}.</p><p>${q.cash > 0 ? `You add ${money(q.cash)}.` : q.cash < 0 ? `They add ${money(-q.cash)}.` : 'No money changes hands.'} A trade cannot be undone.</p>`, [{ label: 'Not yet', cls: 'dark', value: 0 }, { label: 'Make the trade', value: 1 }])) !== 1) return;
+    if (L.trade(S, tr.team, tr.mine, tr.theirs)) { ui.trade = { team: tr.team, mine: null, theirs: null }; if (!getPlayer(S.team, ui.starter)) ui.starter = L.suggestStarter(S.team).id; sfx.cash(); save(); renderHub(); } else sfx.deny();
+  };
   el.querySelectorAll('[data-sign]').forEach((b) => (b.onclick = () => { if (L.sign(S, +b.dataset.sign)) { sfx.cash(); save(); renderHub(); } else sfx.deny(); }));
   el.querySelectorAll('[data-cup]').forEach((b) => (b.onclick = async () => { const c = L.CUPS.find((x) => x.id === b.dataset.cup); if ((await modal(`<h2>${c.name}</h2><p>Three knockout games against ${L.TIERS[c.tier].short}-level clubs. Win them all for <b class="gold">${money(c.prize)}</b>. Lose once and you are out. Entry costs ${money(c.entry)}.</p>`, [{ label: 'Not yet', cls: 'dark', value: 0 }, { label: 'Pay and enter', value: 1 }])) === 1 && L.enterCup(S, c.id)) { sfx.cash(); save(); renderHub(); } }));
 }
 
+function leadersHtml() {
+  const ld = L.leaders(S), col = (title, list) => `<div><h4>${title}</h4>${list.map((x) => `<div class="${x.mine ? 'me' : ''}"><span><i style="background:${x.color}"></i>${esc(x.name)}</span><b>${x.text}</b></div>`).join('') || '<div class="dim">—</div>'}</div>`;
+  if (!ld.hr.length && !ld.avg.length && !ld.k.length) return '';
+  return `<div class="grp" style="margin-top:14px"><span>LEAGUE LEADERS</span><span class="dim">The season awards go to the best of these</span></div><div class="lead">${col('BATTING AVERAGE', ld.avg)}${col('HOME RUNS', ld.hr)}${col('RUNS BATTED IN', ld.rbi)}${col('STRIKEOUTS (PITCHER)', ld.k)}</div>`;
+}
+function recordsHtml() {
+  const B = L.bookOf(S), aw = (S.career.awards || []).slice().sort((a, b) => b.season - a.season);
+  const car = (title, key) => { const l = L.careerLeaders(S, key); return `<div><h4>${title}</h4>${l.map((c) => `<div><span>${esc(c.name)}${c.gone ? ' <small class="dim">(left)</small>' : ''}</span><b>${c[key]}</b></div>`).join('') || '<div class="dim">—</div>'}</div>`; };
+  const rec = (label, r, fmt = (v) => v) => (r ? `<div><span>${label}</span><b>${fmt(r.v)}</b><em>${esc(r.name)} · season ${r.s}</em></div>` : '');
+  const avg = (v) => (v >= 1000 ? '1.000' : '.' + String(v).padStart(3, '0'));
+  const season = rec('Home runs', B.season.hr) + rec('Hits', B.season.h) + rec('Runs batted in', B.season.rbi) + rec('Batting average', B.season.avg, avg) + rec('Stolen bases', B.season.sb) + rec('Strikeouts (pitcher)', B.season.k);
+  const game = rec('Home runs', B.game.hr) + rec('Hits', B.game.h) + rec('Runs batted in', B.game.rbi) + rec('Strikeouts (pitcher)', B.game.k) + rec('Runs by the club', B.game.runs);
+  return (aw.length ? `<div class="grp" style="margin-top:14px"><span>SEASON AWARDS</span></div>${aw.slice(0, 16).map((a) => `<div class="awd ${a.mine ? 'me' : ''}"><b>${a.title}</b><span>${esc(a.name)}, ${esc(a.team)}</span><em>${a.line} · season ${a.season}</em></div>`).join('')}` : '') +
+    `<div class="grp" style="margin-top:14px"><span>CLUB RECORD BOOK</span><span class="dim">Everything your players have done in your colours</span></div>
+     <div class="lead">${car('CAREER HOME RUNS', 'hr')}${car('CAREER HITS', 'h')}${car('CAREER RBI', 'rbi')}${car('CAREER STEALS', 'sb')}${car('CAREER STRIKEOUTS', 'k')}</div>
+     <div class="recs"><div><h4>BEST IN A SEASON</h4>${season || '<div class="dim">Finish a season to set the first marks.</div>'}</div><div><h4>BEST IN A GAME</h4>${game || '<div class="dim">Play a game to set the first marks.</div>'}</div></div>
+     <div class="note" style="margin-top:8px">Longest winning streak: <b class="gold">${B.bestStreak}</b>${B.streak > 1 ? ` (on a run of ${B.streak} now)` : ''}${B.bestSeason ? ` · Best season: <b class="gold">${B.bestSeason.w}-${B.bestSeason.l}${B.bestSeason.t ? '-' + B.bestSeason.t : ''}</b> in the ${B.bestSeason.league} League, season ${B.bestSeason.s}` : ''}</div>`;
+}
+
+// ---------- winter: awards, the news, the draft ----------
+const STAT_WORD = { pow: 'power', con: 'contact', spd: 'speed', fld: 'fielding', arm: 'arm', vel: 'velocity', brk: 'break', ctl: 'control', sta: 'stamina' };
+let wintering = false;
+async function winterNews() {
+  if (wintering) return; wintering = true;
+  const rep = S.offseason;
+  if (rep) {
+    if (rep.awards.length) {
+      if (rep.bonus) sfx.cash();
+      await modal(`<h2>Season ${rep.season} awards</h2>${rep.awards.map((a) => `<div class="awd ${a.mine ? 'me' : ''}"><b>${a.title}</b><span>${esc(a.name)}, ${esc(a.team)}</span><em>${a.line}</em></div>`).join('')}${rep.bonus ? `<p>Your club's winners earn you a bonus of <b class="gold">${money(rep.bonus)}</b>.</p>` : '<p class="dim">None of yours this year. An award winner on your club pays a bonus.</p>'}`, [{ label: 'Next' }]);
+    }
+    const lines = [...rep.retired.map((x) => `<div><b>${esc(x.name)}</b> has retired at ${x.age}.</div>`), ...rep.callups.map((n) => `<div><b>${esc(n)}</b> is called up from the youth team to fill the gap.</div>`), ...rep.grew.map((x) => `<div class="up2"><b>${esc(x.name)}</b> filled out over the winter: +1 ${STAT_WORD[x.stat]}.</div>`), ...rep.faded.map((x) => `<div class="dn2"><b>${esc(x.name)}</b>, now ${x.age}, has lost a step: -1 ${STAT_WORD[x.stat]}.</div>`)];
+    await modal(`<h2>Over the winter</h2><p class="dim">Everybody is a year older. Young players can improve on their own; from ${L.FADE_AGE} a player starts to fade, and from ${L.RETIRE_AGE} he may retire.</p><div class="news">${lines.join('') || '<div>A quiet winter. Nobody retired and nobody changed.</div>'}</div>`, [{ label: S.draft ? 'To the draft' : 'OK' }]);
+    delete S.offseason; save();
+  }
+  while (S.draft) {
+    const d = S.draft, card = (p) => `<div class="dcard"><div><span class="pos">${p.pos}</span> <b>${esc(p.name)}</b></div><small>Age ${p.age} · ${p.isPitcher ? 'throws ' + p.throws : 'bats ' + p.bats} · rating ${overall(p)}</small><div class="stars">${stars(p)}</div>${statsOf(p).map((k) => `<div class="ds"><span>${STAT_NAMES[k]}</span><b>${p[k]}</b></div>`).join('')}</div>`;
+    const pick = await modal(`<h2>The draft</h2><p>You finished ${['', '1st', '2nd', '3rd', '4th', '5th', '6th'][d.place] || 'the season'}, so these are the three youngsters left for you. The lower you finish, the better the choice. Take one: he is free, raw now, with a high ceiling.</p><div class="draft">${d.pool.map(card).join('')}</div>`, [...d.pool.map((p) => ({ label: 'Draft ' + p.name.split(' ')[0], cls: 'small', value: p.id })), { label: 'Pass', cls: 'small dark', value: 0 }]);
+    if (!pick) { if ((await modal('<h2>Pass on the draft?</h2><p>You will not get another pick until next winter.</p>', [{ label: 'Back to the draft', value: 0 }, { label: 'Pass', cls: 'dark', value: 1 }])) === 1) { L.draftPick(S, null); save(); } continue; }
+    const p = d.pool.find((x) => x.id === pick); let rel;
+    if (L.draftNeedsRoom(S, p)) {
+      const outs = (p.isPitcher ? S.team.rotation : S.team.bench).map((id) => getPlayer(S.team, id)).filter((x) => L.canRelease(S, x).ok);
+      rel = await modal(`<h2>No room on the roster</h2><p>To sign <b class="gold">${esc(p.name)}</b> one of your ${p.isPitcher ? 'pitchers' : 'bench hitters'} has to be released. Who makes way?</p>`, [...outs.map((x) => ({ label: `${x.name} (${overall(x)})`, cls: 'small', value: x.id })), { label: 'Back', cls: 'small dark', value: 0 }]);
+      if (!rel) continue;
+    }
+    if (L.draftPick(S, p.id, rel)) { sfx.upgrade(); save(); await modal(`<h2>Welcome aboard</h2><p><b class="gold">${esc(p.name)}</b> signs for your club. ${p.isPitcher ? 'He joins your pitching staff.' : 'He starts on your bench: sub him in from the Team page when you think he is ready.'}</p>`, [{ label: 'Good' }]); }
+  }
+  wintering = false; ui.starter = L.suggestStarter(S.team).id; renderHub();
+}
+
 // ---------- game day ----------
-function startMatch() {
+async function startMatch() {
   const m = L.nextMatch(S); if (!m) return;
   sfx.click();
-  const away = m.home ? m.opp : S.team, home = m.home ? S.team : m.opp, us = m.home ? 1 : 0;
+  const hurt = L.hurtStarters(S), sp = getPlayer(S.team, ui.starter);
+  if (hurt.length || sp?.hurt) {
+    const fit = S.team.bench.map((id) => getPlayer(S.team, id)).some((p) => !p.hurt);
+    const what = [...hurt.map((p) => `<b>${esc(p.name)}</b> (${p.hurtWhat}, ${p.hurt} more game${p.hurt > 1 ? 's' : ''})`), ...(sp?.hurt ? [`your starting pitcher <b>${esc(sp.name)}</b> (${sp.hurtWhat})`] : [])].join(', ');
+    const pick = await modal(`<h2>Walking wounded</h2><p>Hurt: ${what}.</p><p>A hurt player can still play, but every rating is ${HURT_PENALTY} lower and he may make the injury worse.${sp?.hurt ? ' Pick another starting pitcher on the left if you want to rest him.' : ''}</p>`, [...(hurt.length && fit ? [{ label: 'Rest them', value: 1 }] : []), { label: 'Play hurt', cls: hurt.length && fit ? 'dark' : '', value: 2 }, { label: 'Back', cls: 'dark', value: 0 }]);
+    if (!pick) return;
+    if (pick === 1) { L.restHurt(S); save(); }
+  }
+  const club = L.gameTeam(S);
+  const away = m.home ? m.opp : club, home = m.home ? club : m.opp, us = m.home ? 1 : 0;
   const oppStart = m.opp.rotation[m.opp.nextStarter % m.opp.rotation.length];
-  const g = newGame(away, home, { innings: S.settings.innings, seed: (Math.random() * 2 ** 31) | 0, park: m.park, noTies: m.noTies, aiSkill: m.aiSkill, starters: m.home ? [oppStart, ui.starter] : [ui.starter, oppStart] });
+  const g = newGame(away, home, { innings: S.settings.innings, seed: (Math.random() * 2 ** 31) | 0, park: m.park, carry: m.wx.carry, slick: m.wx.slick, noTies: m.noTies, aiSkill: m.aiSkill, starters: m.home ? [oppStart, ui.starter] : [ui.starter, oppStart] });
   show('s-match'); audio.music('game');
   match = new Match({ canvas: cv, g, us, info: m, settings: S.settings, onSettings: save, onEnd: (gg) => postGame(gg, m, us) });
 }
@@ -212,6 +295,8 @@ function postGame(g, m, us) {
   rec.won ? sfx.cash() : 0;
   $('p-go').onclick = async () => {
     sfx.click();
+    const med = rec.events.filter((e) => e.kind === 'hurt' || e.kind === 'healed');
+    if (med.length) await modal(`<h2>Trainer's report</h2><div class="news">${med.map((e) => (e.kind === 'healed' ? `<div class="up2"><b>${esc(e.name)}</b> is fit again.</div>` : e.again ? `<div class="dn2"><b>${esc(e.name)}</b> played hurt and made it worse: now out ${e.games} games.</div>` : `<div class="dn2"><b>${esc(e.name)}</b> has ${e.what}: ${e.games} game${e.games > 1 ? 's' : ''}.</div>`)).join('')}</div><p class="dim">A hurt player can play on with every rating ${HURT_PENALTY} lower, or you can sub in a bench man on the Team page. Pitchers sent out tired get hurt far more often.</p>`, [{ label: 'OK' }]);
     for (const e of rec.events) {
       if (e.kind === 'finalset') await modal(`<h2>${e.place === 1 ? 'First place!' : 'Second place!'}</h2><p>The regular season is done and you are in the <b class="gold">${L.TIERS[S.tier].name} Championship</b>. One game for the title${S.tier < 5 ? ', and either way you have earned a move up to the ' + L.TIERS[S.tier + 1].name : ''}.</p>`, [{ label: 'Bring it on' }]);
       if (e.kind === 'cupadvance') await modal(`<h2>Through!</h2><p>On to the <b class="gold">${e.round}</b> of the ${e.cup.name}.</p>`, [{ label: 'Next' }]);

@@ -371,6 +371,8 @@ export const gameSeo: GameSeo[] = [
       "Play every pitch: steer your pitches, time your swings, and run the fielders yourself",
       "Six leagues to climb, from the Sandlot to the Legends League, each with its own ballpark",
       "Build the club with prize money: train any stat, sign free agents and prospects, set the lineup",
+      "Trade players with other clubs, draft a youngster every winter, and manage ageing, retirements and injuries",
+      "Season awards, league leaders and a club record book; day, evening and night games with wind and rain",
       "Power swings, bunts, stolen bases, dives, jumps and double plays",
       "Three bonus goals every game, knockout cups, season titles and a Dynasty Score leaderboard",
       "Games of 3, 5 or 9 innings, an easy batting mode and automatic fielding for younger players",

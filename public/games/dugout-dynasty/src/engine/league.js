@@ -3,6 +3,7 @@ import { makeRng, clamp } from './rng.js';
 import { makeTeam, makeHitter, makePitcher, getPlayer, upgradeCost, canUpgrade, playerValue, setUid, nextUid, PITCH_INFO, statSum } from './players.js';
 import { simulateGame, bstat } from './game.js';
 import { staminaPool } from './atbat.js';
+import { tradeValue, HURT_PENALTY, FIELD_POS, overall } from './players.js';
 
 export const TIERS = [
   { name: 'Sandlot League', short: 'Sandlot', avg: 2.6, park: 0.78, parkName: 'the vacant lot on Maple Street', win: 450, title: 2500 },
@@ -31,6 +32,7 @@ export function newCareer(seed, info) {
   const ace = getPlayer(team, team.rotation[0]); ace.pot = Math.max(ace.pot, 32);
   const S = { v: 1, seed, rngState: rng.state(), team, money: 500, tier: 0, seasonNo: 0, cup: null, cupUsed: {}, market: [],
     career: { w: 0, l: 0, t: 0, hr: 0, earned: 0, titles: 0, cups: 0, games: 0, trophies: [] }, settings: { innings: 3, sfx: true, music: true, assist: false, autoField: false }, legendsBoost: 0, seen: {} };
+  kid.age = 18; S.career.awards = []; bookOf(S);
   startSeason(S);
   refreshMarket(S);
   return S;
@@ -91,7 +93,25 @@ export function gameGoals(S, purse, innings = S.settings?.innings || 3) {
   for (let i = ids.length - 1; i > 0; i--) { const j = r.int(0, i); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   return ids.slice(0, 3).map((id) => { const G0 = GOALS[id], n = G0.n ? G0.n(innings) : 0; return { id, n, text: G0.text(n), live: !!G0.live, amt: Math.max(10, Math.round((purse * G0.pay) / 10) * 10) }; });
 }
-export function nextMatch(S) { const m = baseMatch(S); if (m) m.goals = gameGoals(S, m.purse); return m; }
+export function nextMatch(S) { const m = baseMatch(S); if (m) { m.goals = gameGoals(S, m.purse); m.wx = gameWeather(S, m.tierIdx); } return m; }
+
+// ---- the weather and the hour ----
+// Every game gets a sky (day, evening, night: night only where there are floodlights), a wind and now and then rain.
+// The wind matters: blowing out, a high fly ball carries up to 7% farther; blowing in, it dies. Rain makes the ball slick.
+export const WIND_K = 0.0045, RAIN_CARRY = 0.02;
+const SKIES = [[['day', 65], ['dusk', 35]], [['day', 65], ['dusk', 35]], [['day', 50], ['dusk', 25], ['night', 25]], [['dusk', 50], ['day', 25], ['night', 25]], [['night', 60], ['dusk', 20], ['day', 20]], [['night', 60], ['dusk', 20], ['day', 20]]];
+const SKY_NAME = { day: 'Day game', dusk: 'Evening game', night: 'Night game' };
+export function gameWeather(S, tier = S.tier) {
+  const r = makeRng(9091 + S.career.games * 6007 + S.seasonNo * 211 + tier * 17);
+  const roll = (list) => { let x = r.range(0, 100); for (const [k, w] of list) { if ((x -= w) < 0) return k; } return list[0][0]; };
+  const sky = roll(SKIES[clamp(tier, 0, 5)]), weather = roll([['clear', 65], ['overcast', 20], ['rain', 15]]);
+  const wind = +roll([['0', 40], ['1', 30], ['-1', 30]]), mph = wind ? r.int(6, 16) : r.int(0, 4);
+  const carry = 1 + wind * WIND_K * mph - (weather === 'rain' ? RAIN_CARRY : 0);
+  const windText = wind > 0 ? `wind blowing out at ${mph} mph: fly balls carry` : wind < 0 ? `wind blowing in at ${mph} mph: fly balls die` : 'hardly any wind';
+  const short = (wind > 0 ? 'WIND OUT ' + mph : wind < 0 ? 'WIND IN ' + mph : 'CALM') + (weather === 'rain' ? ' · RAIN' : '');
+  return { sky, weather, wind, mph, carry, slick: weather === 'rain', short,
+    text: SKY_NAME[sky] + (weather === 'rain' ? ', light rain (slick ball, more fumbles)' : weather === 'overcast' ? ', overcast' : '') + ', ' + windText };
+}
 function baseMatch(S) {
   const tier = TIERS[S.tier];
   if (S.cup) {
@@ -118,7 +138,7 @@ function rest(team, g, side, innings) {
 export function suggestStarter(team) {
   const ps = team.rotation.map((id) => getPlayer(team, id));
   const sps = ps.filter((p) => p.pos === 'SP'); const pool = sps.length ? sps : ps;
-  return pool.slice().sort((a, b) => (a.tired || 0) - (b.tired || 0) || statSum(b) - statSum(a))[0];
+  return pool.slice().sort((a, b) => (a.hurt ? 1 : 0) - (b.hurt ? 1 : 0) || (a.tired || 0) - (b.tired || 0) || statSum(b) - statSum(a))[0];
 }
 
 // Record a finished game the player took part in. g.teams order is [away, home].
@@ -136,9 +156,10 @@ export function recordGame(S, g, match) {
   const goals = (match.goals || []).map((q) => ({ ...q, ok: goalMet(q, g, side) })); for (const q of goals) if (q.ok) add('Goal: ' + q.text, q.amt);
   S.career.games++; S.career.hr += hr; if (won) S.career.w++; else if (tie) S.career.t++; else S.career.l++;
   const out = { won, tie, pay, mine, theirs, goals, events: [] };
+  injuries(S, g, r, out);            // before the arms are rested: a man who pitched tired is the one who gets hurt
   rest(S.team, g, side, g.innings);
-  // season stat lines
-  for (const p of S.team.players) { const b = g.box[p.id]; if (b) { const s = (p.season ||= { ab: 0, h: 0, hr: 0, rbi: 0 }); s.ab += b.ab; s.h += b.h; s.hr += b.hr; s.rbi += b.rbi; } const pb = g.pbox[p.id]; if (pb) { const s = (p.pseason ||= { outs: 0, k: 0, r: 0 }); s.outs += pb.outs; s.k += pb.k; s.r += pb.r; } }
+  // season stat lines (the other club's too: the awards are for the whole league), and the club record book
+  tally(S.team, g); tally(match.opp, g); bookGame(S, g, side, won, tie, match);
 
   if (match.kind === 'cup') {
     const cup = CUPS.find((c) => c.id === S.cup.id);
@@ -163,7 +184,7 @@ export function recordGame(S, g, match) {
       if (a === 0 || h === 0) continue;
       const A = seasonTeam(S, a), H = seasonTeam(S, h);
       const sg = simulateGame(A, H, { innings: g.innings, rng: makeRng(r.int(1, 1e9)), park: match.park });
-      A.nextStarter++; H.nextStarter++;
+      A.nextStarter++; H.nextStarter++; tally(A, sg); tally(H, sg);
       tb[a].rf += sg.score[0]; tb[a].ra += sg.score[1]; tb[h].rf += sg.score[1]; tb[h].ra += sg.score[0];
       if (sg.winner === 0) { tb[a].w++; tb[h].l++; } else if (sg.winner === 1) { tb[h].w++; tb[a].l++; } else { tb[a].t++; tb[h].t++; }
       se.last.push({ a: A.name, h: H.name, sa: sg.score[0], sh: sg.score[1] });
@@ -183,13 +204,231 @@ export function recordGame(S, g, match) {
 }
 
 // Move on after a finished season
+// Returns the winter's news: { season, awards, bonus, retired, faded, grew, callups } and leaves the draft waiting in S.draft.
 export function advanceSeason(S) {
-  const res = S.season.result;
+  const res = S.season.result, place = res?.place || (res?.champion ? 1 : 2), r = rngOf(S);
+  const rep = { season: S.seasonNo, tier: S.tier, place, awards: seasonAwards(S), bonus: 0, retired: [], faded: [], grew: [], callups: [] };
+  for (const a of rep.awards) { S.career.awards.push({ ...a, season: S.seasonNo, tier: S.tier }); if (a.mine) rep.bonus += Math.round((TIERS[S.tier].win * AWARD_PAY) / 10) * 10; }
+  if (S.career.awards.length > 80) S.career.awards.splice(0, S.career.awards.length - 80);
+  S.money += rep.bonus; S.career.earned += rep.bonus;
+  bookSeason(S);
   if (res?.promoted && S.tier < 5) S.tier++;
   else if (res?.champion && S.tier === 5) S.legendsBoost = Math.min(0.9, S.legendsBoost + 0.25);
-  for (const p of S.team.players) { delete p.season; delete p.pseason; p.tired = 0; }
-  startSeason(S); refreshMarket(S);
+  winter(S, r, rep);
+  for (const p of S.team.players) { delete p.season; delete p.pseason; delete p.hurt; delete p.hurtWhat; p.tired = 0; }
+  keep(S, r);
+  startSeason(S); refreshMarket(S); makeDraft(S, place);
+  S.offseason = rep;
+  return rep;
 }
+
+// ---- growing up, growing old ----
+// Each winter everybody is a year older. The young (23 and under) may fill out a little for free; from 31 the legs and
+// the arm start to go, a point at a time, and the ceiling comes down with them; from 35 a man may call it a career.
+export const GROW_AGE = 23, FADE_AGE = 31, RETIRE_AGE = 35;
+export const fadeChance = (age) => (age < FADE_AGE ? 0 : clamp(0.25 + 0.12 * (age - FADE_AGE), 0, 0.85));
+export const retireChance = (age) => (age < RETIRE_AGE ? 0 : clamp(0.25 * (age - RETIRE_AGE + 1), 0, 1));
+function callUp(S, r, pos, pitcher) {
+  const avg = TIERS[S.tier].avg - 1.3, age = 20 + r.int(0, 2);
+  const p = pitcher ? makePitcher(r, avg, 'SP', { age }) : makeHitter(r, avg, pos, { age });
+  if (!pitcher) p.natural = pos; return p;
+}
+// take a man off the roster and leave it legal: a bench man steps into a starter's shoes, or a kid is called up
+function dropPlayer(S, p, r, rep) {
+  const t = S.team; gone(S, p);
+  t.players = t.players.filter((x) => x !== p);
+  if (p.isPitcher) { t.rotation = t.rotation.filter((id) => id !== p.id); return; }
+  if (t.bench.includes(p.id)) { t.bench = t.bench.filter((id) => id !== p.id); return; }
+  const li = t.lineup.indexOf(p.id); if (li < 0) return;
+  let sub = t.bench.map((id) => getPlayer(t, id)).filter(Boolean).sort((a, b) => overall(b) - overall(a))[0];
+  if (sub) t.bench = t.bench.filter((id) => id !== sub.id); else { sub = callUp(S, r, p.pos, false); t.players.push(sub); rep?.callups.push(sub.name); }
+  sub.pos = p.pos; t.lineup[li] = sub.id;
+}
+function winter(S, r, rep) {
+  for (const p of S.team.players.slice()) {
+    p.age = (p.age ?? 26) + 1;
+    const ks = p.isPitcher ? PIT_KEYS : HIT_KEYS;
+    if (r.chance(retireChance(p.age))) { rep.retired.push({ name: p.name, age: p.age }); dropPlayer(S, p, r, rep); continue; }
+    if (p.age <= GROW_AGE) {
+      const open = ks.filter((k) => canUpgrade(p, k));
+      if (open.length && r.chance(0.6)) { const k = r.pick(open); p[k]++; rep.grew.push({ name: p.name, stat: k }); }
+    } else if (r.chance(fadeChance(p.age))) {
+      const open = ks.filter((k) => p[k] > 1);
+      if (open.length) { const k = r.pick(open); p[k]--; p.pot = Math.max(statSum(p), p.pot - 1); rep.faded.push({ name: p.name, stat: k, age: p.age }); }
+    }
+  }
+  while (S.team.rotation.length < 2) { const p = callUp(S, r, 'SP', true); S.team.players.push(p); S.team.rotation.push(p.id); rep.callups.push(p.name); }
+}
+const HIT_KEYS = ['pow', 'con', 'spd', 'fld', 'arm'], PIT_KEYS = ['vel', 'brk', 'ctl', 'sta'];
+
+// ---- the draft ----
+// After every season you pick one of three youngsters, free. The worse you finished, the better the three.
+export function makeDraft(S, place) {
+  const r = rngOf(S), avg = TIERS[S.tier].avg - 1.0 + (place - 1) * 0.22;
+  const kid = (pit) => {
+    const age = 18 + r.int(0, 2);
+    const p = pit ? makePitcher(r, avg + 0.2, 'SP', { potBonus: 14 + place * 2 + r.int(0, 5), age }) : makeHitter(r, avg, r.pick(FIELD_POS), { potBonus: 18 + place * 2.5 + r.int(0, 6), age });
+    p.prospect = true; p.rookie = S.seasonNo; return p;
+  };
+  S.draft = { place, pool: [kid(false), kid(false), kid(true)] };
+  keep(S, r);
+}
+// needRelease: the roster has no room for him until somebody goes
+export function draftNeedsRoom(S, p) { const c = rosterCounts(S); return p.isPitcher ? c.pitchers >= MAX_PITCHERS : c.hitters >= MAX_HITTERS; }
+export function draftPick(S, id, releaseId) {
+  if (!S.draft) return false;
+  if (id == null) { S.draft = null; return true; }
+  const p = S.draft.pool.find((x) => x.id === id); if (!p) return false;
+  if (draftNeedsRoom(S, p)) { const out = getPlayer(S.team, releaseId); if (!out || out.isPitcher !== p.isPitcher || !canRelease(S, out).ok) return false; release(S, out.id); }
+  S.team.players.push(p);
+  if (p.isPitcher) S.team.rotation.push(p.id); else { p.natural = p.pos; S.team.bench.push(p.id); }
+  S.draft = null; return true;
+}
+
+// ---- injuries ----
+// A knock keeps a man out for a few games. He can still play, but hurt: every rating two lower. Arms that are sent
+// out worn are the ones that break.
+const HIT_HURTS = ['a pulled hamstring', 'a jammed thumb', 'a twisted ankle', 'a sore back', 'a bruised knee'], PIT_HURTS = ['a sore shoulder', 'a stiff elbow', 'a blister on his throwing hand'];
+export const HURT_BASE = 0.005, HURT_ARM = 0.008, HURT_WORN = 0.08, HURT_TIRED = 0.03, HURT_AGAIN = 0.15;
+function injuries(S, g, r, out) {
+  const t = S.team; let fresh = false;
+  for (const p of t.players) {
+    const b = g.box[p.id], pb = g.pbox[p.id], hit = !!b && b.ab + b.bb > 0, threw = !!pb && pb.pitches > 0;
+    if (p.hurt) {
+      if ((hit || threw) && r.chance(HURT_AGAIN)) { p.hurt += 2; out.events.push({ kind: 'hurt', id: p.id, name: p.name, what: p.hurtWhat, games: p.hurt, again: true }); continue; }
+      if (--p.hurt <= 0) { delete p.hurt; delete p.hurtWhat; out.events.push({ kind: 'healed', id: p.id, name: p.name }); }
+      continue;
+    }
+    if (fresh || !(hit || threw)) continue;
+    const chance = threw ? HURT_ARM + ((p.tired || 0) > 0.6 ? HURT_WORN : (p.tired || 0) > 0.3 ? HURT_TIRED : 0) : HURT_BASE + 0.0015 * Math.max(0, (p.age ?? 26) - 28);
+    if (!r.chance(chance)) continue;
+    const x = r.range(0, 1); p.hurt = x < 0.4 ? 1 : x < 0.75 ? 2 : x < 0.95 ? 3 : 5; p.hurtWhat = r.pick(threw ? PIT_HURTS : HIT_HURTS); fresh = true;
+    out.events.push({ kind: 'hurt', id: p.id, name: p.name, what: p.hurtWhat, games: p.hurt });
+  }
+}
+// the club as it takes the field: a copy, with the walking wounded marked down. The real roster is never touched.
+export function gameTeam(S) {
+  const t = S.team; if (!t.players.some((p) => p.hurt)) return t;
+  const c = JSON.parse(JSON.stringify(t));
+  for (const p of c.players) if (p.hurt) for (const k of p.isPitcher ? PIT_KEYS : HIT_KEYS) p[k] = Math.max(1, p[k] - HURT_PENALTY);
+  return c;
+}
+export function hurtStarters(S) { return S.team.lineup.map((id) => getPlayer(S.team, id)).filter((p) => p.hurt); }
+// rest every hurt starter who has a fit man behind him on the bench. Returns the swaps made.
+export function restHurt(S) {
+  const done = [];
+  for (const p of hurtStarters(S)) {
+    const sub = S.team.bench.map((id) => getPlayer(S.team, id)).filter((b) => !b.hurt).sort((a, b) => overall(b) - overall(a))[0];
+    if (sub && swapIn(S, p.id, sub.id)) done.push({ out: p.name, in: sub.name });
+  }
+  return done;
+}
+
+// ---- trades ----
+// One of yours for one of theirs, hitter for hitter or pitcher for pitcher, with money to square it. Three a season,
+// and none after game seven. They want a premium for their best men and they do not pay full price for yours.
+export const TRADE_LIMIT = 3, TRADE_DEADLINE = 7, TRADE_PREMIUM = 1.15, STAR_PREMIUM = 1.4, TRADE_BACK = 0.5;
+export function tradeOpen(S) {
+  const se = S.season;
+  if (se.stage !== 'league') return { ok: false, why: 'The trade window is shut once the regular season is over' };
+  if (se.round >= TRADE_DEADLINE) return { ok: false, why: `The trade deadline has passed (it falls after game ${TRADE_DEADLINE})` };
+  if ((se.trades || 0) >= TRADE_LIMIT) return { ok: false, why: `You have made your ${TRADE_LIMIT} trades for this season` };
+  return { ok: true, left: TRADE_LIMIT - (se.trades || 0) };
+}
+export function isStar(team, p) { return team.players.filter((x) => x.isPitcher === p.isPitcher).sort((a, b) => overall(b) - overall(a)).slice(0, 2).includes(p); }
+// cash > 0: you pay it. cash < 0: they pay you.
+export function tradeQuote(S, ti, myId, theirId) {
+  const open = tradeOpen(S); if (!open.ok) return open;
+  const T = S.season.teams[ti], a = getPlayer(S.team, myId), b = T && getPlayer(T, theirId);
+  if (!a || !b) return { ok: false, why: 'Pick one player from each club' };
+  if (a.isPitcher !== b.isPitcher) return { ok: false, why: 'Swap a hitter for a hitter, or a pitcher for a pitcher' };
+  if (a.hurt) return { ok: false, why: `The ${T.short} will not take an injured player` };
+  if ((a.age ?? 26) >= RETIRE_AGE) return { ok: false, why: `The ${T.short} think ${a.name} is too close to retiring` };
+  const star = isStar(T, b), diff = tradeValue(b) * (star ? STAR_PREMIUM : TRADE_PREMIUM) - tradeValue(a);
+  const cash = diff > 0 ? Math.ceil(diff / 10) * 10 : -Math.min(Math.floor((-diff * TRADE_BACK) / 10) * 10, Math.round(TIERS[S.tier].win * 1.5));
+  if (cash > S.money) return { ok: false, cash, star, why: `They want ${'$' + cash.toLocaleString('en-US')} on top, and you do not have it` };
+  return { ok: true, cash, star };
+}
+function swapRoster(t, out, inn) { t.players[t.players.indexOf(out)] = inn; for (const k of ['lineup', 'bench', 'rotation']) { const i = t[k].indexOf(out.id); if (i >= 0) t[k][i] = inn.id; } }
+export function trade(S, ti, myId, theirId) {
+  const q = tradeQuote(S, ti, myId, theirId); if (!q.ok) return null;
+  const T = S.season.teams[ti], a = getPlayer(S.team, myId), b = getPlayer(T, theirId);
+  if (!a.isPitcher) [a.pos, b.pos] = [b.pos, a.pos];        // each man takes over the other's spot in the field
+  swapRoster(S.team, a, b); swapRoster(T, b, a);
+  S.money -= q.cash; S.season.trades = (S.season.trades || 0) + 1; gone(S, a);
+  if (!b.isPitcher) b.natural = b.pos;
+  return { cash: q.cash, gave: a, got: b, team: T };
+}
+
+// ---- season awards ----
+export const AWARD_PAY = 0.5;      // of a win bonus, for each award one of your men takes
+const avgOf = (s) => (s.ab ? s.h / s.ab : 0), fmtAvg = (v) => (v >= 1 ? '1.000' : '.' + String(Math.round(v * 1000)).padStart(3, '0'));
+export const mvpScore = (s) => s.h + 2 * s.hr + s.rbi + 0.5 * (s.sb || 0) + 0.5 * (s.r || 0);
+export const armScore = (s) => s.outs * 0.5 + s.k - s.r * 1.5;
+// everybody in the league with a season line: { p, team, mine }
+function leagueLines(S) {
+  const hit = [], pit = [];
+  [S.team, ...S.season.teams].forEach((t, i) => t.players.forEach((p) => { if (p.season?.ab) hit.push({ p, team: t, mine: i === 0, s: p.season }); if (p.pseason?.outs) pit.push({ p, team: t, mine: i === 0, s: p.pseason }); }));
+  return { hit, pit };
+}
+// the top n in each race, for the standings page
+export function leaders(S, n = 5) {
+  const { hit, pit } = leagueLines(S), maxAb = Math.max(0, ...hit.map((x) => x.s.ab)), qual = hit.filter((x) => x.s.ab >= Math.max(3, maxAb * 0.6));
+  const top = (list, f, show) => list.map((x) => ({ name: x.p.name, team: x.team.abbr, color: x.team.color, mine: x.mine, v: f(x.s), text: show(x.s) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v).slice(0, n);
+  return {
+    avg: top(qual, avgOf, (s) => fmtAvg(avgOf(s))), hr: top(hit, (s) => s.hr, (s) => String(s.hr)), rbi: top(hit, (s) => s.rbi, (s) => String(s.rbi)),
+    k: top(pit, (s) => s.k, (s) => String(s.k)),
+  };
+}
+export function seasonAwards(S) {
+  const { hit, pit } = leagueLines(S), out = [];
+  const best = (list, f) => list.slice().sort((a, b) => f(b.s) - f(a.s))[0];
+  const add = (key, title, x, line) => { if (x) out.push({ key, title, name: x.p.name, team: x.team.name, mine: x.mine, line }); };
+  const maxAb = Math.max(0, ...hit.map((x) => x.s.ab)), qual = hit.filter((x) => x.s.ab >= Math.max(3, maxAb * 0.6));
+  const mvp = best(hit, mvpScore); if (mvp) add('mvp', 'Most Valuable Player', mvp, `${fmtAvg(avgOf(mvp.s))}, ${mvp.s.hr} HR, ${mvp.s.rbi} RBI`);
+  const bat = best(qual, avgOf); if (bat) add('bat', 'Batting Champion', bat, `${fmtAvg(avgOf(bat.s))} average`);
+  const hr = best(hit, (s) => s.hr); if (hr && hr.s.hr > 0) add('hr', 'Home Run King', hr, `${hr.s.hr} home run${hr.s.hr > 1 ? 's' : ''}`);
+  const arm = best(pit, armScore); if (arm) add('arm', 'Pitcher of the Year', arm, `${(arm.s.outs / 3).toFixed(1)} innings, ${arm.s.k} strikeouts, ${arm.s.r} runs allowed`);
+  return out;
+}
+function tally(team, g) {
+  for (const p of team.players) {
+    const b = g.box[p.id];
+    if (b && b.ab + b.bb > 0) { const s = (p.season ||= { ab: 0, h: 0, hr: 0, rbi: 0 }); s.g = (s.g || 0) + 1; s.ab += b.ab; s.h += b.h; s.hr += b.hr; s.rbi += b.rbi; s.sb = (s.sb || 0) + (b.sb || 0); s.r = (s.r || 0) + b.r; }
+    const pb = g.pbox[p.id];
+    if (pb && pb.pitches > 0) { const s = (p.pseason ||= { outs: 0, k: 0, r: 0 }); s.g = (s.g || 0) + 1; s.outs += pb.outs; s.k += pb.k; s.r += pb.r; }
+  }
+}
+
+// ---- the record book: what your club has done, kept for good ----
+export function bookOf(S) { const B = (S.book ||= {}); B.players ||= {}; B.season ||= {}; B.game ||= {}; B.streak ||= 0; B.bestStreak ||= 0; B.bestSeason ||= null; return B; }
+function mark(B, kind, key, v, name, season) { if (v > 0 && (!B[kind][key] || v > B[kind][key].v)) B[kind][key] = { v, name, s: season }; }
+function gone(S, p) { const c = bookOf(S).players[p.id]; if (c) c.gone = true; }
+function bookGame(S, g, side, won, tie, match) {
+  const B = bookOf(S), sn = S.seasonNo;
+  for (const p of S.team.players) {
+    const b = g.box[p.id], pb = g.pbox[p.id], hit = !!b && b.ab + b.bb > 0, threw = !!pb && pb.pitches > 0;
+    if (!hit && !threw) continue;
+    const c = (B.players[p.id] ||= { name: p.name, pit: p.isPitcher, g: 0, ab: 0, h: 0, hr: 0, rbi: 0, sb: 0, outs: 0, k: 0 }); c.name = p.name; c.g++; delete c.gone;
+    if (hit) { c.ab += b.ab; c.h += b.h; c.hr += b.hr; c.rbi += b.rbi; c.sb += b.sb || 0; mark(B, 'game', 'hr', b.hr, p.name, sn); mark(B, 'game', 'h', b.h, p.name, sn); mark(B, 'game', 'rbi', b.rbi, p.name, sn); }
+    if (threw) { c.outs += pb.outs; c.k += pb.k; mark(B, 'game', 'k', pb.k, p.name, sn); }
+  }
+  mark(B, 'game', 'runs', g.score[side], 'against the ' + match.opp.name, sn);
+  B.streak = won ? B.streak + 1 : 0; B.bestStreak = Math.max(B.bestStreak, B.streak);
+  const ids = Object.keys(B.players);
+  if (ids.length > 70) ids.sort((a, b) => (B.players[a].ab + B.players[a].outs) - (B.players[b].ab + B.players[b].outs)).slice(0, ids.length - 60).forEach((id) => { if (!getPlayer(S.team, +id)) delete B.players[id]; });
+}
+function bookSeason(S) {
+  const B = bookOf(S), sn = S.seasonNo, row = S.season.table[0];
+  for (const p of S.team.players) {
+    const s = p.season, ps = p.pseason;
+    if (s) { mark(B, 'season', 'hr', s.hr, p.name, sn); mark(B, 'season', 'h', s.h, p.name, sn); mark(B, 'season', 'rbi', s.rbi, p.name, sn); mark(B, 'season', 'sb', s.sb || 0, p.name, sn); if (s.ab >= 20) mark(B, 'season', 'avg', Math.round(avgOf(s) * 1000), p.name, sn); }
+    if (ps) mark(B, 'season', 'k', ps.k, p.name, sn);
+  }
+  if (!B.bestSeason || row.w > B.bestSeason.w) B.bestSeason = { w: row.w, l: row.l, t: row.t, s: sn, league: TIERS[S.tier].short };
+}
+// career leaders for the record page: the top n of your club, past and present, in one stat
+export function careerLeaders(S, key, n = 3) { return Object.values(bookOf(S).players).filter((c) => c[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, n); }
 
 export function cupStatus(S, cup) {
   if (cup.tier > S.tier + 1) return { ok: false, why: 'Reach the ' + TIERS[cup.tier - 1].name + ' to unlock' };
@@ -231,7 +470,7 @@ export function refreshMarket(S) {
   // one blue-chip prospect: raw now, huge ceiling
   const star = r.chance(0.5) ? makeHitter(r, avg + 0.2, r.pick(posPool), { potBonus: 50 }) : makePitcher(r, avg + 0.2, 'SP', { potBonus: 40 });
   star.prospect = true; m.push(star);
-  for (const p of m) p.price = Math.round((playerValue(p) * 1.15 + 60) / 10) * 10;
+  for (const p of m) p.price = Math.round((tradeValue(p) * 1.15 + 60) / 10) * 10;
   S.market = m; keep(S, r);
 }
 export function rosterCounts(S) { const h = S.team.players.filter((p) => !p.isPitcher).length; return { hitters: h, pitchers: S.team.players.length - h }; }
@@ -256,7 +495,7 @@ export function canRelease(S, p) {
 }
 export function release(S, id) {
   const p = getPlayer(S.team, id); if (!p || !canRelease(S, p).ok) return false;
-  S.money += releaseValue(p);
+  S.money += releaseValue(p); gone(S, p);
   S.team.players = S.team.players.filter((x) => x.id !== id);
   S.team.bench = S.team.bench.filter((x) => x !== id); S.team.rotation = S.team.rotation.filter((x) => x !== id);
   return true;
@@ -281,6 +520,11 @@ export function dynastyScore(S) { const c = S.career; return c.w * 10 + c.titles
 export function rehydrate(S) {
   let max = 1; const scan = (t) => { for (const p of t.players) max = Math.max(max, p.id + 1); };
   scan(S.team); for (const t of S.season.teams) scan(t); if (S.cup) for (const t of S.cup.teams) scan(t); for (const p of S.market) max = Math.max(max, p.id + 1);
+  if (S.draft) for (const p of S.draft.pool) max = Math.max(max, p.id + 1);
+  // saves from before ages, awards and the record book
+  const age = (p) => { if (p.age == null) p.age = 20 + ((p.id * 7 + (p.num || 0)) % 11); };
+  for (const p of S.team.players) age(p); for (const t of S.season.teams) t.players.forEach(age); if (S.cup) for (const t of S.cup.teams) t.players.forEach(age); S.market.forEach(age);
+  S.career.awards ||= []; bookOf(S);
   setUid(max + 50); return S;
 }
 export { nextUid };

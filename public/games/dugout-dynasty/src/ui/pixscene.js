@@ -15,7 +15,10 @@ const THEMES = [
   { sky: [22, 30, 66], grass: [58, 140, 74], grass2: [52, 130, 68], dirt: [170, 124, 84], wall: [28, 84, 58], top: [241, 196, 15], stands: [30, 34, 54], crowd: 0.9 },
   { sky: [14, 18, 48], grass: [56, 144, 80], grass2: [50, 134, 74], dirt: [172, 126, 88], wall: [30, 60, 110], top: [255, 220, 90], stands: [26, 28, 50], crowd: 1.0 },
 ];
-export const theme = (tier) => THEMES[Math.max(0, Math.min(5, tier | 0))];
+// The hour a park is usually seen at, and the sky for any other hour a game is played there.
+export const usualSky = (tier) => (tier === 3 ? 'dusk' : tier >= 4 ? 'night' : 'day');
+const SKY = { day: [104, 176, 236], dusk: [228, 150, 110], night: [18, 24, 58] };
+export const theme = (tier, sky) => { const th = THEMES[Math.max(0, Math.min(5, tier | 0))]; return sky && sky !== usualSky(tier) ? { ...th, sky: SKY[sky] } : th; };
 // People in the seats: each is a little figure (a head over a shirt) in his own seat, with empty seats between them, and the
 // colours pulled toward the shade of the stand so the crowd sits behind the play instead of fizzing like static.
 const SKIN = [[232, 201, 160], [201, 143, 98], [240, 224, 208], [150, 104, 72]];
@@ -63,8 +66,8 @@ function canvasOf(w, h, fn) {
 
 // ---------- the pitching / batting view ----------
 export const DUEL_BASES = [[PLATE_X + 112, PLATE_Y - 56], [PLATE_X + 15, PLATE_Y - 104], [PLATE_X - 112, PLATE_Y - 56]];   // first, second, third as seen from behind the plate
-export function buildDuelBg(tier, homeColor, park = 1) {
-  const th = theme(tier), home = hex(homeColor), white = [246, 244, 234];
+export function buildDuelBg(tier, homeColor, park = 1, sky) {
+  const th = theme(tier, sky), home = hex(homeColor), white = [246, 244, 234];
   const inEl = (x, y, cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
   const cv = canvasOf(LW, LH, (i, j) => {
     const x = i / K, y = j / K, eq = (a, b) => a >= b && a < b + 1;
@@ -106,8 +109,8 @@ export function buildDuelBg(tier, homeColor, park = 1) {
 export const FS = 0.62 * K, TILT = 0.85, FX0 = 400, FY1 = 470, FY0 = -70;
 export const fieldW = Math.round(FX0 * 2 * FS), fieldH = Math.round((FY1 - FY0) * FS * TILT);
 export const f2p = (x, y) => [(x + FX0) * FS, (FY1 - y) * FS * TILT];
-export function buildFieldBg(tier, park, homeColor) {
-  const th = theme(tier), home = hex(homeColor), white = [246, 244, 234];
+export function buildFieldBg(tier, park, homeColor, sky) {
+  const th = theme(tier, sky), home = hex(homeColor), white = [246, 244, 234];
   const lineLen = fenceDist(45, park), WALL = 9;                      // feet of wall face showing above the track
   const cv = canvasOf(fieldW, fieldH, (i, j) => {
     const x = i / FS - FX0, y = FY1 - j / (FS * TILT);
@@ -152,11 +155,22 @@ export function buildFieldBg(tier, park, homeColor) {
 // ---------- light ----------
 // Laid over the finished frame: darker toward the corners so the eye stays on the play, tinted for the hour
 // (warm at the evening parks, cool with pools of floodlight at the night ones).
-export function buildLight(tier, w, h) {
+// wx: { sky: day | dusk | night, weather: clear | overcast | rain }. A park painted for one hour can be played at
+// another: the paint stays, the light changes (a day game under the big lights is washed brighter, a night game at
+// the fairgrounds is pushed well down into blue).
+export function buildLight(tier, w, h, wx = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
-  const tint = tier === 3 ? 'rgba(255,150,70,.09)' : tier >= 4 ? 'rgba(20,34,110,.16)' : 'rgba(255,244,200,.05)';
-  x.fillStyle = tint; x.fillRect(0, 0, w, h);
-  if (tier >= 4) for (const fx of [0.16, 0.5, 0.84]) { const g = x.createRadialGradient(w * fx, -h * 0.1, 0, w * fx, -h * 0.1, h * 0.95); g.addColorStop(0, 'rgba(255,250,225,.20)'); g.addColorStop(1, 'rgba(255,250,225,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
-  const v = x.createRadialGradient(w / 2, h * 0.52, h * 0.38, w / 2, h * 0.52, h * 1.02); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, tier >= 4 ? 'rgba(0,0,12,.5)' : 'rgba(0,0,0,.3)'); x.fillStyle = v; x.fillRect(0, 0, w, h);
+  const usual = usualSky(tier), sky = wx.sky || usual, night = sky === 'night', fill = (col) => { x.fillStyle = col; x.fillRect(0, 0, w, h); };
+  if (sky !== usual) {
+    // c.mul is multiplied into the frame before this overlay goes on (it cannot live in the overlay: there is nothing under it to multiply)
+    if (night) c.mul = usual === 'dusk' ? 'rgb(120,130,205)' : 'rgb(104,118,200)';
+    else if (sky === 'dusk' && usual === 'day') c.mul = 'rgb(255,214,176)';
+    if (usual === 'night') fill(sky === 'day' ? 'rgba(255,250,214,.20)' : 'rgba(255,170,90,.16)');
+    else if (usual === 'dusk' && sky === 'day') fill('rgba(214,236,255,.12)');
+  }
+  fill(sky === 'dusk' ? 'rgba(255,150,70,.09)' : night ? 'rgba(20,34,110,.16)' : 'rgba(255,244,200,.05)');
+  if (wx.weather === 'overcast') fill('rgba(120,128,140,.20)'); else if (wx.weather === 'rain') fill('rgba(74,86,106,.30)');
+  if (night) for (const fx of [0.16, 0.5, 0.84]) { const g = x.createRadialGradient(w * fx, -h * 0.1, 0, w * fx, -h * 0.1, h * 0.95); g.addColorStop(0, 'rgba(255,250,225,.20)'); g.addColorStop(1, 'rgba(255,250,225,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); }
+  const v = x.createRadialGradient(w / 2, h * 0.52, h * 0.38, w / 2, h * 0.52, h * 1.02); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, night ? 'rgba(0,0,12,.5)' : 'rgba(0,0,0,.3)'); x.fillStyle = v; x.fillRect(0, 0, w, h);
   return c;
 }

@@ -9,7 +9,7 @@ export function newGame(away, home, opts = {}) {
     teams: [away, home], innings: opts.innings || 3, noTies: !!opts.noTies, rng: opts.rng || makeRng(opts.seed || 1),
     inning: 1, half: 0, outs: 0, balls: 0, strikes: 0, bases: [null, null, null], score: [0, 0], line: [[0], []], hits: [0, 0], errors: [0, 0],
     batIdx: [0, 0], pitcher: [null, null], pitchCount: [0, 0], used: [[], []], box: {}, pbox: {}, over: false, winner: -1, lastMph: null, paPitches: 0, plays: 0,
-    aiSkill: opts.aiSkill ?? 0.5, park: opts.park || 1,
+    aiSkill: opts.aiSkill ?? 0.5, park: opts.park || 1, carry: opts.carry || 1, slick: !!opts.slick,
   };
   for (const s of [0, 1]) {
     const t = g.teams[s];
@@ -88,7 +88,7 @@ export function resolvePitch(g, pitch, swing) {
   let kind, contact = null, play = null;
   if (!swing) kind = pitch.inZone ? 'called' : 'ball';
   else { contact = resolveSwing(g.rng, b, pitch, swing); kind = contact.kind === 'miss' ? 'whiff' : contact.kind; }
-  if (kind === 'inplay') play = simulatePlay(g.rng, { ev: contact.ev, la: contact.la, sp: contact.sp, batter: b, runners: g.bases, outs: g.outs, defense: defense(g), park: g.park });
+  if (kind === 'inplay') play = simulatePlay(g.rng, { ev: contact.ev, la: contact.la, sp: contact.sp, batter: b, runners: g.bases, outs: g.outs, defense: defense(g), park: g.park, carry: g.carry, slick: g.slick });
   const out = applyEvent(g, kind, play, pitch.mph); out.contact = contact;
   return out;
 }

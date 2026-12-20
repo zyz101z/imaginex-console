@@ -46,6 +46,17 @@ export function playerValue(p) {
   const room = p.pot - statSum(p);
   return Math.round((v * 0.6 + room * 18 + 60) / 10) * 10;
 }
+// Age. A young player has room to grow, so his age is read off how much ceiling he has left (no extra dice: the
+// roster a seed makes stays the roster it always made). Clubs pay more for youth and less for a man near the end.
+function ageOf(p, opts) {
+  if (opts.age != null) return opts.age;
+  if (opts.potBonus != null) return 17 + (p.num % 3);
+  const room = p.pot - statSum(p), big = p.isPitcher ? 13 : 16;
+  return clamp(Math.round(33 - (room / big) * 13 + (p.num % 5) - 2), 18, 34);
+}
+export const ageFactor = (age = 26) => (age <= 23 ? 1.1 : age <= 30 ? 1 : age <= 33 ? 0.8 : 0.55);
+export function tradeValue(p) { return Math.round((playerValue(p) * ageFactor(p.age) * (p.hurt ? 0.7 : 1)) / 10) * 10; }
+export const HURT_PENALTY = 2;
 
 function spread(rng, avg, n, lo = 1, hi = MAX_STAT) {
   // n stats that average close to `avg` with some personality
@@ -63,6 +74,7 @@ export function makeHitter(rng, avg, pos, opts = {}) {
   if (pos === 'SS' || pos === 'CF' || pos === '2B') { p.fld = clamp(p.fld + 1, 1, 10); p.pow = clamp(p.pow - 1, 1, 10); }
   const sum = statSum(p);
   p.pot = clamp(Math.round(sum + (opts.potBonus ?? rng.int(4, 16))), sum, 50);
+  p.age = ageOf(p, opts);
   return p;
 }
 export function makePitcher(rng, avg, role, opts = {}) {
@@ -73,6 +85,7 @@ export function makePitcher(rng, avg, role, opts = {}) {
   if (role === 'RP') { p.sta = clamp(p.sta - 2, 1, 10); p.vel = clamp(p.vel + 1, 1, 10); }
   const sum = statSum(p);
   p.pot = clamp(Math.round(sum + (opts.potBonus ?? rng.int(3, 13))), sum, 40);
+  p.age = ageOf(p, opts);
   return p;
 }
 

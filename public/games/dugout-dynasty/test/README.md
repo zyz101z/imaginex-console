@@ -5,6 +5,7 @@ Pure logic (no browser):
     node test/arcade.test.mjs     # ~320,000 checks on the PLAYABLE model: pitch steering, contact, real-time fielding
                                   # (incl. fielding and throwing "by hand"), whole games with the computer on both sides
     node test/sim.test.mjs        # ~75,000 checks on the statistical model (used for simulated league games), money, careers
+    node test/club.test.mjs       # ~22,000 checks on trades, the draft, ageing, injuries, awards, the record book, weather
     node test/arcade.calib.mjs [games] [innings]   # balance of the playable model, computer vs computer
     node test/arcade.human.mjs [games]             # what a novice / average / sharp PERSON batting should expect in each league
     node test/arcade.diag.mjs [level]              # pitch-by-pitch breakdown (zone %, chases, whiffs, fouls)
