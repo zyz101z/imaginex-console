@@ -257,11 +257,12 @@ async function startMatch() {
   sfx.click();
   const hurt = L.hurtStarters(S), sp = getPlayer(S.team, ui.starter);
   if (hurt.length || sp?.hurt) {
-    const fit = S.team.bench.map((id) => getPlayer(S.team, id)).some((p) => !p.hurt);
+    const arm = sp?.hurt && S.team.rotation.map((id) => getPlayer(S.team, id)).some((p) => !p.hurt);                // a fit pitcher who could start instead
+    const fit = (hurt.length && S.team.bench.map((id) => getPlayer(S.team, id)).some((p) => !p.hurt)) || arm;
     const what = [...hurt.map((p) => `<b>${esc(p.name)}</b> (${p.hurtWhat}, ${p.hurt} more game${p.hurt > 1 ? 's' : ''})`), ...(sp?.hurt ? [`your starting pitcher <b>${esc(sp.name)}</b> (${sp.hurtWhat})`] : [])].join(', ');
-    const pick = await modal(`<h2>Walking wounded</h2><p>Hurt: ${what}.</p><p>A hurt player can still play, but every rating is ${HURT_PENALTY} lower and he may make the injury worse.${sp?.hurt ? ' Pick another starting pitcher on the left if you want to rest him.' : ''}</p>`, [...(hurt.length && fit ? [{ label: 'Rest them', value: 1 }] : []), { label: 'Play hurt', cls: hurt.length && fit ? 'dark' : '', value: 2 }, { label: 'Back', cls: 'dark', value: 0 }]);
+    const pick = await modal(`<h2>Walking wounded</h2><p>Hurt: ${what}.</p><p>A hurt player can still play, but every rating is ${HURT_PENALTY} lower and he may make the injury worse.${fit ? ' Resting them sends in your best fit ' + (hurt.length && arm ? 'bench men and another starting pitcher' : arm ? 'pitcher to start instead' : 'bench men') + '.' : ' Nobody fit is left to take their place.'}</p>`, [...(fit ? [{ label: 'Rest them', value: 1 }] : []), { label: 'Play hurt', cls: fit ? 'dark' : '', value: 2 }, { label: 'Back', cls: 'dark', value: 0 }]);
     if (!pick) return;
-    if (pick === 1) { L.restHurt(S); save(); }
+    if (pick === 1) { L.restHurt(S); if (arm) ui.starter = L.suggestStarter(S.team).id; save(); }
   }
   const club = L.gameTeam(S);
   const away = m.home ? m.opp : club, home = m.home ? club : m.opp, us = m.home ? 1 : 0;

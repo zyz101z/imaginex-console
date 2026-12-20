@@ -21,6 +21,7 @@ const BALL_H = 17;   // how far above the ground the ball and the bat are drawn 
 const SCALE = 4 / K;
 // a soft oval of shade on the ground under a player, so he stands on the field instead of floating over it
 function shadow(lx, x, y, w) { x = Math.round(x); y = Math.round(y); const h = Math.round(w / 2); lx.fillStyle = 'rgba(0,0,0,.22)'; lx.fillRect(x - h, y - K, 2 * h, 2 * K); lx.fillRect(x - h + K, y - 2 * K, 2 * h - 2 * K, 4 * K); }
+const STEAL_HOLD = 0.12, STEAL_REST = 0.4, STEAL_SIDE = 0.35;   // seconds: hold up this long, having left rest this recently, and not having been sideways this recently
 const hash01 = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 export class Match {
@@ -92,7 +93,17 @@ export class Match {
   }
   stepSteal(dt, ax) {
     const st = this.steal, duel = this.phase === 'ready' || this.phase === 'windup' || this.phase === 'flight';
-    if (this.userBatting && duel && !st && !this.crossed) { const up = ax.y > 0.75 && Math.abs(ax.x) < 0.35; if (up && !this._upHeld) this.callSteal(false); this._upHeld = up; }
+    // Sending a runner has to be meant. Up must be pushed from a stick at rest (not drifted into while sliding the
+    // batter, and not still held from pitching or fielding a moment ago) and held for a beat: STEAL_HOLD seconds.
+    const up = ax.y > 0.75 && Math.abs(ax.x) < 0.35, can = this.userBatting && duel && !st && !this.crossed;
+    if (Math.abs(ax.x) > 0.45) this._sideT = this.time;
+    if (Math.abs(ax.x) < 0.3 && Math.abs(ax.y) < 0.3) this._restT = this.time;
+    if (!up) { this._upFor = 0; this._upOk = false; }
+    else {
+      if (!this._upFor) this._upOk = can && this.time - (this._restT ?? -9) < STEAL_REST && this.time - (this._sideT ?? -9) > STEAL_SIDE;
+      this._upFor = (this._upFor || 0) + dt;
+      if (this._upOk && can && this._upFor >= STEAL_HOLD) { this._upOk = false; this.callSteal(false); }
+    }
     if (!this.userBatting && this.aiSteal != null && this.phase === 'windup' && this.t >= this.aiSteal && !st) { this.aiSteal = null; this.callSteal(true); }
     if (!st) return;
     st.age += dt;

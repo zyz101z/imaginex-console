@@ -165,6 +165,12 @@ All of it lives in `league.js` (pure data) and `main.js` (screens); `test/club.t
   over the frame, and a chip under the scoreboard shows the wind.
 - Winter flow on the clubhouse screen: awards → "Over the winter" news → the draft. `S.offseason` holds the news until
   it has been read, so closing the game mid-way loses nothing. Old saves load: `rehydrate` gives everybody an age.
+- Follow-up the same night: **stealing has to be meant.** ↑ only sends the runner if it is pushed from a stick at rest
+  (within 0.4 s), not within 0.35 s of sliding the batter sideways, and held 0.12 s (`STEAL_HOLD/REST/SIDE` in
+  match.js). A stick still held up from pitching or fielding, a drift up while sliding and a brush no longer steal.
+  **Bonus goals re-measured:** 11-20% of pay by league, about 37% of goals met by the computer, and no measurable
+  change in how fast a club climbs (16 careers, goals on vs off) → left as they are. "Rest them" on the Walking
+  wounded prompt now also swaps a hurt starting pitcher for a fit one.
 - Not done: rain delays, crosswinds, trades between computer clubs, injuries for computer clubs, multi-player trades.
 
 ## Stats (1-10)

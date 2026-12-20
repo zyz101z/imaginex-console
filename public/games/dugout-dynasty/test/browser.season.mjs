@@ -39,11 +39,11 @@ check(await S(() => !!window.__dd.S.cup), 'entered a cup'); await shot('season_c
 const heads = []; let games = 0;
 while ((await S(() => window.__dd.S.seasonNo)) === 1 && games < 40) {
   check(await on('s-hub'), 'in the clubhouse before game ' + games);
-  await page.click('#go'); await sleep(150); await S(() => { window.__dd.fast = 8; window.__dd.match.simToEnd(); });
+  await page.click('#go'); await sleep(150); await page.evaluate(() => { const b = [...document.querySelectorAll('#modalbox .btn')].find((x) => x.textContent === 'Play hurt'); if (b && document.getElementById('modal').style.display !== 'none') b.click(); }); await sleep(150); await S(() => { window.__dd.fast = 8; window.__dd.match.simToEnd(); });
   for (let i = 0; i < 80 && !(await on('s-post')); i++) await sleep(100);
   check(await on('s-post'), 'post-game after game ' + games); if (games === 0) await shot('season_post');
   await page.click('#p-go'); await sleep(150);
-  for (let k = 0; k < 5 && (await modalOpen()); k++) { heads.push(await page.evaluate(() => document.querySelector('#modalbox h2').textContent)); if (heads.length <= 6) await shot('season_modal' + heads.length); await page.click('#modalbox .btn:last-child'); await sleep(150); }
+  for (let k = 0; k < 12 && (await modalOpen()); k++) { heads.push(await page.evaluate(() => document.querySelector('#modalbox h2').textContent)); if (heads.length <= 6) await shot('season_modal' + heads.length); await page.click('#modalbox .btn:last-child'); await sleep(150); }
   games++;
 }
 console.log('games', games, 'dialogs', JSON.stringify(heads));

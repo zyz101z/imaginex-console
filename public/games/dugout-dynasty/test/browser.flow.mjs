@@ -19,7 +19,7 @@ await page.click('[data-up]'); await sleep(100);
 const m1 = await page.evaluate(() => window.__dd.S.money); check(m1 < m0, 'training spends money');
 const seen = new Set();
 for (let gi = 0; gi < games; gi++) {
-  await page.click('#go'); await sleep(300);
+  await page.click('#go'); await sleep(300); await page.evaluate(() => { const b = [...document.querySelectorAll('#modalbox .btn')].find((x) => x.textContent === 'Play hurt'); if (b && document.getElementById('modal').style.display !== 'none') b.click(); }); await sleep(150);   // an injury can ask first
   await page.evaluate(() => {
     window.__dd.fast = 8; window.__seen = window.__seen || {}; window.__kinds = window.__kinds || {};
     const tick = () => {
