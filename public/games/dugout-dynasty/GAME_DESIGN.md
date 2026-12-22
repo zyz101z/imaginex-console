@@ -312,7 +312,7 @@ sprite frames (side-on running, slides), a proper cover, daily challenge, home-r
 - **The swing is motion capture**: CMU Graphics Lab Motion Capture Database, subject 124 trial 07 "Baseball Swing" (free to use;
   BVH conversion by B. Hahne), retargeted onto the Meshy player in the baker. Frame 4 (the contact frame) still has the bat
   pinned by hand exactly where the game judges contact, and the bat's direction after contact is keyed. The crouch sits wider
-  than the old pose, so `BODY_FAR` in `engine/duel.js` went 37.5 -> 41.5 (measured by `test/browser.contact.mjs`).
+  than the old pose, so `BODY_FAR` in `engine/duel.js` went 37.5 -> 41.5, then 39 in build d (measured by `test/browser.contact.mjs`).
 - **From Meshy's animation library** (fetched with `get_anims.py`, 3 credits each): feet-first slide (`slide_s`, 4 frames),
   belly-flop dive (`dive_s`, 3 frames: runners going head first and fielders diving), two-handed leaping catch (`jump_f`, 3
   frames), scooping a grounder on the move (`scoop_s`, 3 frames, new). Frames are chosen from play state only (slide progress,
@@ -320,3 +320,5 @@ sprite frames (side-on running, slides), a proper cover, daily challenge, home-r
 - **Baking** is now the `sprite-baker` skill (`~/.claude/skills/sprite-baker`): no server or environment variables.
   `node ~/.claude/skills/sprite-baker/tools/bakeall.example.mjs <outdir> /mnt/d/ImagineX/dugout_art`. It reproduces `art/` byte for byte.
 - Not used yet: `head_pain` (hands on head, for a strikeout or an error), `cheer_up`, `throw_over`, CMU 124_08 "Baseball Bunt".
+
+- **Build 2026-12-21d:** in the stance the captured bat stood upright in front of the chest and ran through the big head's neck. Frames 0-2 now have the hands moved to the rear shoulder and the bat tipped back over it (`batDirs`/`fix` in the bake list). `BODY_FAR` re-measured: 39.
