@@ -306,3 +306,17 @@ sprite frames (side-on running, slides), a proper cover, daily challenge, home-r
 - **Dots on chins and on dark-skinned arms** were one bug: the skin recolouring missed the brightest and the most shaded skin pixels, which stayed pale. `isSkinHSV` in `atlas.js` is now the single rule (used by the sprite tint and the portrait). Pink pixels where red kit met white pants are now recoloured to a pale club colour too.
 - **Portraits:** stubble is an even shade, not a checker (it read as a mask); eye black removed.
 - **Batter's stance:** hands up by the back shoulder, back elbow up, and hands half-turned along the handle and shrunk to read as fists (`SWING` keys at u 0 and 0.18, `grip` default in `bake.html`). Contact frame and later keys untouched; contact test still agrees on every swing.
+
+### Build 2026-12-21c: real motion instead of hand poses
+
+- **The swing is motion capture**: CMU Graphics Lab Motion Capture Database, subject 124 trial 07 "Baseball Swing" (free to use;
+  BVH conversion by B. Hahne), retargeted onto the Meshy player in the baker. Frame 4 (the contact frame) still has the bat
+  pinned by hand exactly where the game judges contact, and the bat's direction after contact is keyed. The crouch sits wider
+  than the old pose, so `BODY_FAR` in `engine/duel.js` went 37.5 -> 41.5 (measured by `test/browser.contact.mjs`).
+- **From Meshy's animation library** (fetched with `get_anims.py`, 3 credits each): feet-first slide (`slide_s`, 4 frames),
+  belly-flop dive (`dive_s`, 3 frames: runners going head first and fielders diving), two-handed leaping catch (`jump_f`, 3
+  frames), scooping a grounder on the move (`scoop_s`, 3 frames, new). Frames are chosen from play state only (slide progress,
+  `f.dive.t1`, `f.jumpT0`, and the new `f.gotAt` / `f.gotLow` set in `fieldsim.js` when a ball is gathered), so replays match.
+- **Baking** is now the `sprite-baker` skill (`~/.claude/skills/sprite-baker`): no server or environment variables.
+  `node ~/.claude/skills/sprite-baker/tools/bakeall.example.mjs <outdir> /mnt/d/ImagineX/dugout_art`. It reproduces `art/` byte for byte.
+- Not used yet: `head_pain` (hands on head, for a strikeout or an error), `cheer_up`, `throw_over`, CMU 124_08 "Baseball Bunt".

@@ -16,7 +16,7 @@ export const sweetX = (b, ox) => PLATE_X + ox + (b.bats === 'L' ? 1 : -1);
 export const BAT_TIP = 11, BAT_HANDLE = 21.5;   // measured off the baked swing by test/browser.contact.mjs: re-run it if the art changes
 // Where his body is, measured the same way (how far the ball is inside the sweet spot). A pitch he does not swing at
 // that crosses there has hit him, and he takes first base.
-export const BODY_NEAR = 22.5, BODY_FAR = 37.5;
+export const BODY_NEAR = 22.5, BODY_FAR = 41.5;   // measured off the baked stance (the motion-captured crouch sits wider than the old hand pose): re-run the contact test if the art changes
 export function hitsBatter(batter, ballX, ox) { const off = (ballX - sweetX(batter, ox)) * (batter.bats === 'L' ? -1 : 1); return off <= -BODY_NEAR && off >= -BODY_FAR; }
 // Swinging for the fences: a narrower window and less of the barrel, for a harder, higher-hit ball.
 export const POWER = { window: 0.72, reach: 0.82, ev: 1.07, la: 4 };

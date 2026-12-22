@@ -6,7 +6,7 @@ import { hasAtlas, teamArt, manArt, drawArt, frames, artPoint, lookOf, teamNumbe
 import { sfx, crowd } from './audio.js';
 import * as G from '../engine/game.js';
 import * as DU from '../engine/duel.js';
-import { createPlay, stepPlay, runnerXY, JUMP_T } from '../engine/fieldsim.js';
+import { createPlay, stepPlay, runnerXY, JUMP_T, DIVE_T } from '../engine/fieldsim.js';
 import { getPlayer } from '../engine/players.js';
 import { BASES } from '../engine/play.js';
 import { clamp } from '../engine/rng.js';
@@ -560,7 +560,7 @@ export class Match {
     if (st) for (const x of st.list) {
       const a = DUEL_BASES[x.from - 1], z = DUEL_BASES[x.from], k = clamp(st.el / x.tr, 0, 1), rx = a[0] + (z[0] - a[0]) * k, ry = a[1] + (z[1] - a[1]) * k + 1, slide = k > 0.86 && k < 1, ra = this.artOf(bSide, x.p);
       shadow(lx, R(rx), R(ry), (slide ? 13 : 9) * K);
-      if (k >= 1) drawArt(lx, ra, 'inf', 0, R(rx), R(ry)); else drawArt(lx, ra, slide ? ((x.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s') : 'run_s', slide ? 0 : Math.floor(this.time * 12), R(rx), R(ry), z[0] < a[0]);
+      if (k >= 1) drawArt(lx, ra, 'inf', 0, R(rx), R(ry)); else drawArt(lx, ra, slide ? ((x.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s') : 'run_s', slide ? Math.min((x.p.spd ?? 5) >= 7 ? 2 : 3, Math.floor(((k - 0.86) / 0.14) * ((x.p.spd ?? 5) >= 7 ? 3 : 4))) : Math.floor(this.time * 12), R(rx), R(ry), z[0] < a[0]);
       if (slide && !x.dust) { x.dust = true; this.fx.push({ kind: 'ddust', t: 0, x: rx, y: ry, life: 0.5 }); }
     }
     if (st && st.res && !st.done) {   // the catcher's throw
@@ -650,12 +650,13 @@ export class Match {
       if (name === 'idle_f') { if (b.y > f.y + 6) name = 'idle_b'; q[1] -= Math.floor(this.time * 1.5 + f.i * 0.37) % 2 ? 0 : 1; }   // he turns to watch the ball
       let lift = 0;
       if (over && this.party === fSide) { name = 'cheer_f'; fr = Math.floor(this.time * 5 + f.i) & 1; flip = false; lift = hop(f.i); }
-      else if (f.dive || f.down > P.t) { name = 'dive_s'; fr = 0; flip = (f.dive ? f.dive.dx : f.downDx) < 0 || ((f.dive ? f.dive.dx : f.downDx) === 0 && f.face < 0); }
-      else if (f.jump > P.t) { name = 'jump_f'; fr = 0; flip = false; lift = Math.sin(Math.PI * clamp((P.t - f.jumpT0) / JUMP_T, 0, 1)) * 9 * K; }
+      else if (f.dive || f.down > P.t) { name = 'dive_s'; fr = f.dive ? (f.dive.t1 - P.t > DIVE_T * 0.55 ? 0 : 1) : 2; flip = (f.dive ? f.dive.dx : f.downDx) < 0 || ((f.dive ? f.dive.dx : f.downDx) === 0 && f.face < 0); }
+      else if (f.jump > P.t) { const jk = clamp((P.t - f.jumpT0) / JUMP_T, 0, 1); name = 'jump_f'; fr = jk < 0.18 ? 0 : jk < 0.8 ? 1 : 2; flip = false; lift = Math.sin(Math.PI * jk) * 6 * K; }
       else if (f.threwAt != null && P.t - f.threwAt < THR) {     // the throw, seen from whichever side he let it go
         const dx = f.threwDx || 0, dy = f.threwDy || 0; fr = Math.min(5, Math.floor(((P.t - f.threwAt) / THR) * 6));
         if (Math.abs(dx) > Math.abs(dy) * 0.8) { name = 'thr_s'; flip = dx < 0; } else { name = dy > 0 ? 'thr_b' : 'thr_f'; flip = false; }
       }
+      else if (f.gotLow && P.t - f.gotAt < 0.27 && b.holder === f) { name = 'scoop_s'; fr = Math.min(2, Math.floor(((P.t - f.gotAt) / 0.27) * 3)); flip = (f._dx || f.face || 1) < 0; }   // down to gather a grounder
       else if (f.pos === 'C' && name.startsWith('idle') && P.t < 0.5 && Math.hypot(f.x - f.at[0], f.y - f.at[1]) < 1) { name = 'crouch'; q[1] += 1; }
       ents.push({ y: q[1], draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' ? 13 : 8) * K); drawArt(lx, art, pre + name, fr, q[0], q[1] - lift, flip); backNo(fSide, f.p, name, fr, q[0], q[1]); if (human && f.i === P.ctrl && P.outs < 3 && !over) { const ax = Math.round(q[0]), ay = Math.round(q[1]) - 27 * K; lx.fillStyle = OUTLINE; lx.fillRect(ax - 3 * K, ay - K, 7 * K, 4 * K); lx.fillStyle = '#ffe066'; lx.fillRect(ax - 2 * K, ay, 5 * K, K); lx.fillRect(ax - K, ay + K, 3 * K, K); lx.fillRect(ax, ay + 2 * K, K, K); } if (b.mode === 'held' && b.holder === f && name !== 'cheer_f') pball(lx, q[0] + 5 * K, q[1] - 11 * K, K); } });
     }
@@ -664,7 +665,7 @@ export class Match {
       const xy = runnerXY(r), q = S(xy[0], xy[1]), mv = r.dir !== 0 && P.t >= r.t0 && !over, art = this.artOf(rSide, r.p); let [name, fr, flip] = pose(r, xy[0], xy[1], mv);
       // into the bag when there is going to be a play on him (never at first: he runs through it): the quick ones go head first
       const to = r.seg + 1, bb = BASES[Math.min(4, to)], near = b.mode === 'throw' ? b.th.base === to : b.mode === 'held' && Math.hypot(b.x - bb[0], b.y - bb[1]) < 45;
-      if (mv && r.dir > 0 && r.prog > 0.84 && to >= 2 && near) { name = (r.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s'; fr = 0; flip = (r._dx || 0) < 0; if (!r._slid) { r._slid = true; this.fx.push({ kind: 'dust', t: 0, x: xy[0], y: xy[1], life: 0.5 }); } else if (Math.random() < 0.3) this.fx.push({ kind: 'puff', t: 0, x: xy[0], y: xy[1], life: 0.35 }); }
+      if (mv && r.dir > 0 && r.prog > 0.84 && to >= 2 && near) { name = (r.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s'; fr = Math.min(name === 'dive_s' ? 2 : 3, Math.floor(((r.prog - 0.84) / 0.16) * (name === 'dive_s' ? 3 : 4))); flip = (r._dx || 0) < 0; if (!r._slid) { r._slid = true; this.fx.push({ kind: 'dust', t: 0, x: xy[0], y: xy[1], life: 0.5 }); } else if (Math.random() < 0.3) this.fx.push({ kind: 'puff', t: 0, x: xy[0], y: xy[1], life: 0.35 }); }
       ents.push({ y: q[1] + 0.5, draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' || name === 'slide_s' ? 13 : 8) * K); drawArt(lx, art, name, fr, q[0], q[1], flip); backNo(rSide, r.p, name, fr, q[0], q[1]); } });
     }
     // the umpires: one behind the plate, one at each base. The nearest makes the call.

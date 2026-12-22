@@ -240,7 +240,7 @@ export function stepPlay(P, dt, input = {}) {
         const a = rng.range(0, 6.28); b.mode = 'loose'; b.vx = b.vx * 0.15 + Math.cos(a) * 14; b.vy = b.vy * 0.15 + Math.sin(a) * 14; P.landed = true; P.flyPending = false;
         break;
       }
-      b.mode = 'held'; b.holder = f; f.ready = P.t + f.xfer * 0.6 + (f.dive ? DIVE_DOWN * 0.7 : 0); if (leapt) P.events.push({ kind: 'greatplay', t: P.t, x: f.x, y: f.y, air: inAir }); P.fielder = P.fielder || f.pos; P.fieldPos = P.fieldPos || [f.x, f.y]; P.active = f.i; if (P.humanDefense) P.ctrl = f.i;
+      b.mode = 'held'; b.holder = f; f.ready = P.t + f.xfer * 0.6 + (f.dive ? DIVE_DOWN * 0.7 : 0); f.gotAt = P.t; f.gotLow = !inAir && !leapt; if (leapt) P.events.push({ kind: 'greatplay', t: P.t, x: f.x, y: f.y, air: inAir }); P.fielder = P.fielder || f.pos; P.fieldPos = P.fieldPos || [f.x, f.y]; P.active = f.i; if (P.humanDefense) P.ctrl = f.i;
       if (inAir) { P.flyCaught = true; P.flyPending = false; P.events.push({ kind: 'catch', t: P.t, x: f.x, y: f.y }); putOut(P, P.bat, 1, false, 'fly'); for (const r of P.runners) if (alive(r) && !r.isBatter) { r.manual = false; if (r.seg !== r.origin || r.prog > 0.02) r.mustReturn = true; } }
       else P.events.push({ kind: 'field', t: P.t, x: f.x, y: f.y });
       break;
