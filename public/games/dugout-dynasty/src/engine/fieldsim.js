@@ -113,7 +113,7 @@ function coverTime(P, h, B) { let best = 99; for (const f of P.fielders) { if (f
 function startThrow(P, h, B) {
   const to = BASES[B], d = D(h.x, h.y, to[0], to[1]);
   P.ball.mode = 'throw'; P.ball.holder = null; P.ball.th = { from: [h.x, h.y], to: to.slice(), t0: P.t, t1: P.t + throwT(d, h.arm), base: B, d };
-  h.cool = 0.5; h.goal = null; h.threwAt = P.t; h.threwDx = to[0] - h.x; P.events.push({ kind: 'throw', t: P.t }); P.throwAsk = null;
+  h.cool = 0.5; h.goal = null; h.threwAt = P.t; h.threwDx = to[0] - h.x; h.threwDy = to[1] - h.y; P.events.push({ kind: 'throw', t: P.t }); P.throwAsk = null;
 }
 // What would a sensible fielder do with the ball right now?  -> { base, run } or null (hold it)
 export function chooseAction(P, h) {

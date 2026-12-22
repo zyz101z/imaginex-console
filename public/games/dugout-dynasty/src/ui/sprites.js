@@ -121,12 +121,12 @@ export function pline(ctx, x0, y0, x1, y1, w, col, outline = true) {
   ctx.fillStyle = col; for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n) - o, Math.round(y0 + ((y1 - y0) * i) / n) - o, w, w);
 }
 // The ball: round, with a dark rim, a shaded underside and (when it is big enough to see) a red seam.
-export function pball(ctx, x, y, r) {
+export function pball(ctx, x, y, r, spin = 0) {
   x = Math.round(x); y = Math.round(y); r = Math.max(1, Math.round(r));
   const row = (dy, rad) => Math.round(Math.sqrt(Math.max(0, rad * rad - dy * dy)));
   ctx.fillStyle = OUTLINE; for (let dy = -r - 1; dy <= r + 1; dy++) { const h = row(dy, r + 1.3); ctx.fillRect(x - h, y + dy, 2 * h + 1, 1); }
   ctx.fillStyle = '#ffffff'; for (let dy = -r; dy <= r; dy++) { const h = row(dy, r + 0.3); ctx.fillRect(x - h, y + dy, 2 * h + 1, 1); }
   if (r >= 2) { ctx.fillStyle = '#cfd3e2'; for (let dy = Math.ceil(r * 0.35); dy <= r; dy++) { const h = row(dy, r + 0.3); ctx.fillRect(x - h + Math.round(h * 0.5), y + dy, 2 * h + 1 - Math.round(h * 0.5), 1); } }
-  if (r >= 3) { ctx.fillStyle = '#d0342c'; const o = Math.round(r * 0.45); ctx.fillRect(x - o, y - r + 1, 1, 2); ctx.fillRect(x - o - 1, y - 1, 1, 2); ctx.fillRect(x + o, y + r - 2, 1, 2); ctx.fillRect(x + o + 1, y, 1, 2); }
+  if (r >= 3) { ctx.fillStyle = '#d0342c'; const o = Math.round(r * 0.45); if (spin) { ctx.fillRect(x - r + 1, y - o, 2, 1); ctx.fillRect(x - 1, y - o - 1, 2, 1); ctx.fillRect(x + r - 2, y + o, 2, 1); ctx.fillRect(x, y + o + 1, 2, 1); } else { ctx.fillRect(x - o, y - r + 1, 1, 2); ctx.fillRect(x - o - 1, y - 1, 1, 2); ctx.fillRect(x + o, y + r - 2, 1, 2); ctx.fillRect(x + o + 1, y, 1, 2); } }
 }
 export { shade };

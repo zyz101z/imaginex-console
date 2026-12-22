@@ -376,6 +376,7 @@ export const gameSeo: GameSeo[] = [
       "Power swings, bunts, stolen bases, dives, jumps and double plays",
       "Three bonus goals every game, knockout cups, season titles and a Dynasty Score leaderboard",
       "Games of 3, 5 or 9 innings, an easy batting mode and automatic fielding for younger players",
+      "A crowd that reacts, slow-motion replays, player portraits, umpires who make the call, and a landmark at every ballpark",
       "Keyboard and touch controls, with pixel-art players and ballparks",
     ],
     howToPlay: [

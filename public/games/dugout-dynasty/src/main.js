@@ -1,6 +1,6 @@
 // Dugout Dynasty: screens, save file and the main loop.
 import { Match } from './ui/match.js';
-import { loadAtlas, hasAtlas, teamArt, drawArt } from './ui/atlas.js';
+import { loadAtlas, hasAtlas, teamArt, drawArt, portrait, teamNumbers } from './ui/atlas.js';
 import { LW, LH, K, buildDuelBg } from './ui/pixscene.js';
 import * as DU from './engine/duel.js';
 const { PLATE_X, MOUND_Y } = DU;
@@ -142,9 +142,9 @@ function playerRow(p, group, i, fresh) {
   if (group === 'lineup') acts = `<div class="rowb"><button data-mv="${p.id}:-1" title="Move up the order">▲</button><button data-mv="${p.id}:1" title="Move down the order">▼</button></div>`;
   if (group === 'bench') acts = `<button data-sub="${p.id}">${ui.subId === p.id ? 'Cancel' : 'Sub in'}</button><button class="rel" data-rel="${p.id}">Release</button>`;
   if (group === 'pit') acts = `<button class="rel" data-rel="${p.id}">Release</button>`;
-  const pick = ui.subId && group === 'lineup';
+  const pick = ui.subId && group === 'lineup', pic = portrait(p, S.team.color), no = teamNumbers(S.team).get(p.id);
   return `<div class="prow ${pick ? 'pick' : ''}" ${pick ? `data-into="${p.id}"` : ''}>
-    <div class="pos">${group === 'lineup' ? p.pos : p.isPitcher ? p.pos : 'BN'}</div>
+    ${pic ? `<div class="face" style="background:linear-gradient(rgba(8,12,26,.5),rgba(8,12,26,.5)),${S.team.color}"><img src="${pic}" alt=""><i>${no}</i></div>` : ''}<div class="pos">${group === 'lineup' ? p.pos : p.isPitcher ? p.pos : 'BN'}</div>
     <div class="id"><b>${group === 'lineup' ? i + 1 + '. ' : ''}${esc(p.name)} </b><small>Age ${p.age} · ${seasonLine(p)}</small><div class="stars" title="Ceiling: how far training can take him">${stars(p)} <span class="dim tiny">${p.pot - statSum(p)} left</span>${p.prospect ? ' <span class="tag">PROSPECT</span>' : ''}${hurtTag(p)}</div></div>
     <div class="ov">${overall(p)}</div>${statCells(p, true, fresh)}<div class="acts">${acts}</div></div>`;
 }
@@ -322,7 +322,7 @@ let titleLo = null;
 function drawTitle(t) {
   if (!titleBg) { titleBg = buildDuelBg(4, '#d8452f'); titleLo = document.createElement('canvas'); titleLo.width = LW; titleLo.height = LH; }
   const lx = titleLo.getContext('2d'); lx.drawImage(titleBg, 0, 0);
-  if (hasAtlas()) { const set = teamArt({ color: '#d8452f', away: false }); for (const [x, y] of [[112, 52], [208, 52], [40, 86], [280, 86]]) drawArt(lx, set, 'inf', 0, x * K, y * K); const cyc = (t * 0.45) % 1; drawArt(lx, set, 'pit', cyc < 0.6 ? 0 : Math.floor(((cyc - 0.6) / 0.4) * 13), PLATE_X * K, (MOUND_Y + 4) * K); }
+  if (hasAtlas()) { const set = teamArt({ color: '#d8452f', away: false }); for (const [x, y] of [[112, 52], [208, 52], [40, 86], [280, 86]]) drawArt(lx, set, 'g_inf', 0, x * K, y * K); const cyc = (t * 0.45) % 1; drawArt(lx, set, 'pit', cyc < 0.6 ? 0 : Math.floor(((cyc - 0.6) / 0.4) * 13), PLATE_X * K, (MOUND_Y + 4) * K); }
   ctx.imageSmoothingEnabled = false; ctx.drawImage(titleLo, 0, 0, W, H);
 }
 function loop(now) {

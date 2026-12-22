@@ -173,6 +173,72 @@ All of it lives in `league.js` (pure data) and `main.js` (screens); `test/club.t
   wounded prompt now also swaps a hurt starting pitcher for a fit one.
 - Not done: rain delays, crosswinds, trades between computer clubs, injuries for computer clubs, multi-player trades.
 
+### Session of 2026-12-21: a day at the ballpark (visuals)
+The user liked the look so far and asked how to make it better; picked items 1-6 of a list of 8 (crowd, TV
+presentation, ball feel, player variety, more animation, parks). Nothing here changes the rules or the balance.
+
+- **Sprites are now three atlases plus one** (`art/reg.png`, `slim.png`, `stocky.png`, `extra.png`, laid out by
+  `art/manifest.json`: `{ images, sheets: { name: { x, y, w, h, frames, ax, ay, src, pts? } } }`). The three body atlases
+  hold the same sheets in the same places for three builds; `extra.png` holds the catcher (`cat`, `c_*`), the umpire
+  (`u_f`, `u_b`: frames stand / SAFE / OUT) and the portrait (`face`). Sheets with a `g_` prefix have a glove on (fielders,
+  pitcher); bare ones are batters and runners.
+  **Baked by `D:\ImagineX\dugout_art\bake\bakeall.mjs`** (outside the repo; needs `python3 -m http.server 8099` in
+  `dugout_art` and puppeteer): `node bakeall.mjs <outdir>`, then copy the five files into `art/`. `bake.html` holds the
+  hand-made poses (`swing`, `dive`, `jump`, `slide`, `cheer`, `pump`, `crouch`, `ump`), the gear hung on bones (`GEAR`:
+  glove, catcher's helmet / mask / chest protector / shin guards / mitt) and the builds (`BUILDS`: the skin is pushed
+  out or in along its normals, weighted by bone, so the skeleton and the bat do not move; slim is also drawn 4.5% bigger,
+  stocky 2.5% smaller, except the batter, who is never rescaled). The bat is baked a yellower wood so its hue cannot be
+  mistaken for skin.
+- **Looks come from the player, not the save** (`lookOf(p)` in atlas.js, hashed from id + name): skin (4 tones), build
+  (sluggers run stocky, speedsters slim), hair, face (stubble / moustache / beard / eye black / glasses, on the portrait
+  only) and a squad number (`teamNumbers` makes them unique in a club). `tint()` recolours a sheet the first time it is
+  drawn: kit red -> club colour, skin by hue 6-28 and saturation .28-.62, hair by dark brown, white pants greyed for the
+  visitors, everything darkened for the umpire. Batter sheets are big, so only the last eight tinted ones are kept.
+- **Numbers on backs**: on the batter when his back comes round in the follow-through (`pts.back` baked per frame: where
+  it is and how squarely it faces the camera), and on every `idle_b` / `run_b` sprite in the field.
+- **Catcher and umpires.** The catcher squats at the bottom of the batting view (`cat`), his mitt drawn in code: it goes
+  to the ball, which disappears into it with a puff. In the field he wears his gear and starts in a crouch. Four umpires
+  stand in the field view (`UMPS` in match.js) and the one at the base signals SAFE or OUT (`umpSig`).
+- **The crowd reacts.** `pixscene.js` builds three see-through layers of fans on their feet with arms up (20% / 35% /
+  45% of the crowd: `crowdLayers`, from a mask of seat pixels made while the park is painted). `Match.cheer(v)` (every
+  `sfx.cheer` goes through it) stands up one, two or all three, the keen ones first, and they bob. With two out and two
+  strikes on the other side the keen ones are up already. Camera flashes come from real seats (`crowd.sparks`), more at
+  night and many more after a big moment. Nothing visible marks a groan: that is still sound only.
+- **Television.** A card slides up for every new batter and every new pitcher (`Match.intro`: portrait, number, season
+  AVG / HR / RBI or ERA / K / innings, falling back to ratings before he has played). The two corner cards have
+  portraits. The score bug carries each club's colour down the side of its row. A line score (runs by inning, R H E)
+  shows between half-innings and at the end (`Match.lines`). The scoreboard painted in centre field shows the score too
+  (`bg.board`, digits drawn by the match).
+- **Replays.** Every frame of a pitch and its play is kept as a record of where everything was (`capture()`, about 9
+  seconds: `tape`), not as pictures. Home runs (swing at 0.28x, flight at 0.5x) and dives / leaping catches (0.4x) are
+  drawn again from that record after the result banner, with a REPLAY tag and black bars; Space skips. `draw()` steps
+  into the record for one picture and steps back out, so nothing in the game state is touched. Off switch in Time out
+  (`settings.replays`). No replay when the play ended the game.
+- **Ball and contact.** Sparks and a star at the crack of the bat, a white flash on the hardest hits, a blur behind the
+  barrel (from baked `batTip` / `batKnob` points), seams that turn over. In the field the ball grows as it climbs and its
+  shadow shrinks and fades, then both come back together; the wake is longer and warmer the harder it was hit; a home
+  run leaves glitter. Dust: a bounce, a grounder skipping over the dirt, spikes on the base paths, a ball off the wall,
+  a slide (`groundFx`).
+- **Animation.** Feet-first slides (`slide_s`; men with Speed 7+ still go head first), throws in three directions with
+  six frames and a follow-through (`threwDy` added in fieldsim.js), a fist pump from the pitcher after a strikeout
+  (`pump`: the STRIKEOUT banner is now 1.0 s so it clears the mound first), team-mates trotting out to meet a home-run
+  hitter (`mates`), the winners throwing their arms up where they stand when a game ends on the field (`party`), and the
+  whole bench mobbing the plate after a win in the last at-bat (`mob`, from `DUGOUT`).
+- **Parks.** Each league has its own skyline in the batting view (`skyline()`; `STAND_TOP` is where the seats begin):
+  houses behind the fence at the vacant lot, a water tower and steeple at Founders Park, the big wheel and tents at the
+  County Fairgrounds, a suspension bridge at Riverside Stadium, downtown and the station clock at Union Park, downtown
+  and a crown of arches and pennants at the Grand Coliseum. Skies are graded, with clouds by day and stars by night;
+  light towers from the County League up. Mowing differs by park (none at the sandlot, where the grass is rough with
+  bare patches and dandelions and the chalk is half scuffed away; bands; fans; a check; diamonds; rings). Dirt is worn
+  dark round the bases and in the batter's boxes and pale where the infielders stand. The small-town parks have
+  advertising boards on the wall; the sandlot has a plank fence. Dugouts (a plank bench at the sandlot) sit outside
+  both foul lines with the clubs' caps in them, and a scoreboard stands behind the centre-field wall.
+  The outfield wall moved down two rows (`WY = 21`) to give the sky room.
+- Not done from the list of 8: drifting clouds / long evening shadows / puddles (item 7) and the clubhouse trophy shelf
+  and crest (item 8), though the roster rows did get portraits and numbers. Also not done: a visible groan, a separate
+  home-run trot sheet (the baked one did not read; the trot is the run at a slower cadence with a hop), batting helmets,
+  left-handed gloves (a lefty's sprite is the mirror image, glove and all).
+
 ## Stats (1-10)
 Hitters: Power, Contact, Speed, Fielding, Arm. Pitchers: Velocity, Break, Control, Stamina, plus 2-5 pitch types
 (Fastball, Sinker, Slider, Curveball, Changeup).
@@ -199,7 +265,8 @@ are why the free-agent market matters.
 index.html                 page shell, all CSS, DOM for every screen, touch pad
 src/main.js                screens (title, new team, clubhouse, post-game), save file, main loop
 src/ui/match.js            the playable game: phases, HUD, drawing both pixel views
-src/ui/sprites.js          pixel sprites (character grids), per-team palettes, pixel line / ball helpers
+src/ui/sprites.js          the ball, pixel line helpers (the character grids are no longer used in the match)
+src/ui/atlas.js            the baked sprite atlases: loading, per-club and per-man tinting, looks, portraits
 src/ui/pixscene.js         per-pixel ballpark backgrounds (duel view, overhead field), league palettes
 src/ui/input.js            keyboard + touch stick / buttons
 src/ui/audio.js            procedural sound effects; music files via music/tracks.json
@@ -233,3 +300,9 @@ Drop mp3s into `music/` and list them in `music/tracks.json` (slots: `title`, `c
 ## Ideas not built yet
 Pick-offs and pitch-outs, computer bunts, per-runner control, pinch hitters, player traits, season awards, more
 sprite frames (side-on running, slides), a proper cover, daily challenge, home-run derby for cash.
+
+### Follow-up the same day (build 2026-12-21b): playtest notes from the user
+
+- **Dots on chins and on dark-skinned arms** were one bug: the skin recolouring missed the brightest and the most shaded skin pixels, which stayed pale. `isSkinHSV` in `atlas.js` is now the single rule (used by the sprite tint and the portrait). Pink pixels where red kit met white pants are now recoloured to a pale club colour too.
+- **Portraits:** stubble is an even shade, not a checker (it read as a mask); eye black removed.
+- **Batter's stance:** hands up by the back shoulder, back elbow up, and hands half-turned along the handle and shrunk to read as fists (`SWING` keys at u 0 and 0.18, `grip` default in `bake.html`). Contact frame and later keys untouched; contact test still agrees on every swing.

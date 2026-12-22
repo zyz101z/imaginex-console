@@ -24,5 +24,9 @@ Browser (headless Chrome via puppeteer-core; WSL needs libasound on LD_LIBRARY_P
     ... node test/browser.shot.mjs out/     # screenshots of the menus
     ... node test/make.cover.mjs cover.jpg  # stand-in cover rendered from the title screen
 
+`browser.contact.mjs` also checks that the bat reaches exactly as far in all three builds of the batter (`art/reg.png`,
+`slim.png`, `stocky.png`). The browser tests take longer since replays and celebrations were added: allow `browser.flow.mjs`
+about two minutes.
+
 Handy: `?fresh=1` wipes the save. `window.__dd` exposes `S` (save), `match`, `L` (league), `DU` (duel maths);
 `__dd.fast = 8` runs the match at 8x. Headless Chrome on WSL has no emoji font, so emoji show as boxes in screenshots only.

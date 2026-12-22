@@ -61,6 +61,7 @@
   .grp { font: 900 14px Impact, sans-serif; letter-spacing: 2px; color: var(--gold); margin: 10px 4px 4px; display: flex; justify-content: space-between; } .grp:first-child { margin-top: 0; }
   .prow { display: flex; align-items: center; gap: 8px; background: var(--navy2); border: 2px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-bottom: 5px; } .prow.pick { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold) inset; cursor: pointer; }
   .prow .id { width: 178px; flex: none; } .prow .id b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .prow .id small { font-size: 11px; opacity: .8; }
+  .prow .face { width: 38px; height: 38px; flex: none; border-radius: 8px; border: 2px solid var(--ink); position: relative; overflow: hidden; } .prow .face img { width: 100%; height: 100%; image-rendering: pixelated; display: block; } .prow .face i { position: absolute; right: 1px; bottom: -1px; font: 900 11px Impact, "Arial Black", sans-serif; font-style: normal; color: #fff; -webkit-text-stroke: 2.5px var(--ink); paint-order: stroke fill; }
   .prow .pos { width: 34px; flex: none; text-align: center; font: 900 15px Impact, sans-serif; background: #2a3f78; border-radius: 6px; padding: 3px 0; }
   .prow .ov { width: 40px; flex: none; text-align: center; font: 900 22px Impact, sans-serif; } .stars { color: var(--gold); letter-spacing: -1px; font-size: 12px; }
   .stats { display: flex; gap: 5px; flex: 1; } .stat { flex: 1; min-width: 0; } .stat label { display: flex; justify-content: space-between; font-size: 10px; letter-spacing: 1px; opacity: .85; } .pips { display: flex; gap: 1px; height: 8px; margin: 2px 0 3px; } .pips i { flex: 1; background: #2b3b63; border-radius: 1px; } .pips i.on { background: var(--green); } .pips i.new { background: #fff; animation: pip .5s; } @keyframes pip { from { transform: scaleY(2.4); } }
@@ -117,8 +118,26 @@
   @keyframes dd-card-in { from { transform: translateY(26px); opacity: 0; } to { transform: none; opacity: 1; } }
   .card.in { animation: dd-card-in .28s ease-out; }
   @media (prefers-reduced-motion: reduce) { #sb .teams span.bump, .card.in { animation: none; } }
+  /* television: the card that slides in for each new batter, the line score between innings, the replay tag */
+  .card img.pic { float: left; width: 46px; height: 46px; image-rendering: pixelated; margin: 0 9px 0 -3px; border-radius: 7px; border: 2px solid var(--ink); }
+  .card .who { min-height: 46px; } .card .num { opacity: .6; font-weight: 400; margin-right: 5px; } .card .who b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 18px; }
+  #intro { position: absolute; left: 50%; bottom: 12px; width: 500px; margin-left: -250px; display: flex; align-items: stretch; background: rgba(12,20,38,.95); border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; pointer-events: none; transform: translateY(140%); transition: transform .3s cubic-bezier(.2,1.15,.4,1); }
+  #intro.show { transform: none; }
+  #intro .pic { width: 78px; flex: none; display: flex; align-items: flex-end; justify-content: center; position: relative; border-right: 3px solid var(--ink); } #intro .pic img { width: 72px; height: 72px; image-rendering: pixelated; display: block; }
+  #intro .pic i { position: absolute; left: 4px; top: 1px; font: 900 19px Impact, "Arial Black", sans-serif; font-style: normal; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+  #intro .txt { flex: 1; padding: 4px 12px 5px; min-width: 0; } #intro em { font: 700 10px Arial; letter-spacing: 2px; color: var(--gold); font-style: normal; display: block; } #intro .txt > b { font: 900 22px Impact, "Arial Black", sans-serif; letter-spacing: 1px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; } #intro small { font-size: 11px; opacity: .85; display: block; }
+  #intro .nums { display: flex; align-items: center; gap: 16px; padding: 0 16px 0 4px; } #intro .nums div { font: 900 21px Impact, "Arial Black", sans-serif; letter-spacing: 1px; text-align: center; line-height: 1.05; } #intro .nums span { font: 700 9px Arial; letter-spacing: 1.5px; opacity: .7; display: block; }
+  #lines { position: absolute; left: 50%; top: 318px; transform: translateX(-50%) scale(.9); background: rgba(12,20,38,.95); border: 3px solid var(--ink); border-radius: 12px; padding: 6px 12px 8px; pointer-events: none; opacity: 0; transition: opacity .2s, transform .2s; font-family: Impact, "Arial Black", sans-serif; }
+  #lines.show { opacity: 1; transform: translateX(-50%); }
+  #lines table { border-collapse: collapse; } #lines th { font: 700 10px Arial; letter-spacing: 1px; color: var(--gold); padding: 0 7px 2px; } #lines td { font-size: 20px; text-align: center; padding: 1px 7px; min-width: 14px; } #lines td.t { text-align: left; letter-spacing: 1px; padding-right: 14px; } #lines td.t i { display: inline-block; width: 9px; height: 16px; margin-right: 7px; vertical-align: -2px; border: 2px solid #000; border-radius: 3px; } #lines td.r { color: var(--gold); border-left: 2px solid var(--line); } #lines td.x { opacity: .35; }
+  @keyframes dd-blink { 50% { opacity: .25; } }
+  #replaytag { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); font: 900 24px Impact, "Arial Black", sans-serif; letter-spacing: 5px; color: #fff; background: #c8281e; border: 3px solid var(--ink); border-radius: 8px; padding: 1px 16px 2px 34px; display: none; pointer-events: none; }
+  #replaytag::before { content: ''; position: absolute; left: 12px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #fff; animation: dd-blink 1s steps(1) infinite; }
+  #replaytag.show { display: block; }
+  /* the score bug: each club's colour runs down the side of its row */
+  #sb .teams div { position: relative; padding-left: 20px; } #sb .teams b { position: absolute; left: 0; top: 0; bottom: 0; width: 10px; height: auto; border: 0; border-right: 2px solid #000; border-radius: 0; }
   #touch { display: none; }
-  @media (pointer: coarse) { #touch { display: block; } .card { opacity: .0; } }
+  @media (pointer: coarse) { #touch { display: block; } .card { opacity: .0; } #intro { width: 440px; margin-left: -220px; } }
   #dpad { position: absolute; left: 34px; bottom: 34px; width: 190px; height: 190px; border-radius: 50%; background: rgba(12,20,38,.55); border: 4px solid rgba(255,255,255,.35); touch-action: none; }
   #dpad i { position: absolute; left: 60px; top: 60px; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,.55); border: 3px solid var(--ink); pointer-events: none; }
   #btnA, #btnB { position: absolute; border-radius: 50%; border: 5px solid var(--ink); color: #fff; font: 900 40px Impact, sans-serif; box-shadow: 0 6px 0 var(--ink); opacity: .85; touch-action: none; }
@@ -144,7 +163,7 @@
   // Every script file is loaded with a version stamp so the browser can never mix a new file with an old cached one
   // (that mix once made a hit batter do nothing at all). On your own machine the stamp changes on every page load;
   // on the live site it is DD_BUILD, which must be bumped with every release. test/arcade.test.mjs checks this list.
-  var DD_BUILD = '2026-12-19e';
+  var DD_BUILD = '2026-12-21b';
   var DD_FILES = ['src/main.js', 'src/engine/arcade.js', 'src/engine/atbat.js', 'src/engine/duel.js', 'src/engine/fieldsim.js', 'src/engine/game.js', 'src/engine/league.js', 'src/engine/play.js', 'src/engine/players.js', 'src/engine/rng.js', 'src/ui/atlas.js', 'src/ui/audio.js', 'src/ui/input.js', 'src/ui/match.js', 'src/ui/pixscene.js', 'src/ui/sprites.js'];
   window.DD_V = /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.)/.test(location.hostname) ? String(Date.now()) : DD_BUILD;
   (function () { var map = { imports: {} }; DD_FILES.forEach(function (f) { var u = new URL(f, location.href).href; map.imports[u] = u + '?v=' + window.DD_V; }); var el = document.createElement('script'); el.type = 'importmap'; el.textContent = JSON.stringify(map); document.currentScript.after(el); })();
@@ -176,6 +195,7 @@
     <div id="wx"></div><div id="hint"></div><div id="keys"></div><div id="toast"></div>
     <div id="banner"></div><div id="callout"></div>
     <div class="card" id="bcard"></div><div class="card" id="pcard"></div>
+    <div id="intro"></div><div id="lines"></div><div id="replaytag">REPLAY</div>
     <div id="touch"><div id="dpad"><i></i></div><button id="btnB">B</button><button id="btnA">A</button></div>
     <div id="pause"><div class="box"></div></div>
   </div>

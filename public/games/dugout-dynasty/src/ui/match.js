@@ -1,8 +1,8 @@
 // The playable game, classic style: pitch and steer, slide and swing, run the fielder and throw.
-import { LW, LH, K, theme, DUEL_BASES, buildLight, buildDuelBg, buildFieldBg, f2p, fieldW, fieldH, FS } from './pixscene.js';
+import { LW, LH, K, theme, DUEL_BASES, buildLight, buildDuelBg, buildFieldBg, f2p, fieldW, fieldH, FS, paintNumber, DUGOUT } from './pixscene.js';
 import { pball, OUTLINE } from './sprites.js';
 import { Input } from './input.js';
-import { hasAtlas, teamArt, drawArt, frames } from './atlas.js';
+import { hasAtlas, teamArt, manArt, drawArt, frames, artPoint, lookOf, teamNumbers, portrait } from './atlas.js';
 import { sfx, crowd } from './audio.js';
 import * as G from '../engine/game.js';
 import * as DU from '../engine/duel.js';
@@ -32,29 +32,56 @@ export class Match {
     const home = this.g.teams[1];
     const wx = this.wx = this.info.wx || {};
     this.bg = buildDuelBg(this.info.tierIdx, home.color, this.info.park, wx.sky);
-    this.fbg = buildFieldBg(this.info.tierIdx, this.info.park, home.color, wx.sky);
+    this.fbg = buildFieldBg(this.info.tierIdx, this.info.park, home.color, wx.sky, this.g.teams[0].color);
     this.light = buildLight(this.info.tierIdx, LW * SCALE, LH * SCALE, wx);
     const wxEl = $('wx'); if (wxEl) { wxEl.style.display = wx.short ? 'block' : 'none'; wxEl.innerHTML = wx.short ? `<i class="${wx.wind > 0 ? 'out' : wx.wind < 0 ? 'in' : ''}">${wx.wind > 0 ? '▲' : wx.wind < 0 ? '▼' : '•'}</i> ${wx.short}` : ''; } this.snapCv = document.createElement('canvas'); this.snapCv.width = LW * SCALE; this.snapCv.height = LH * SCALE; this.xf = 0;
     if (!hasAtlas()) throw new Error('player art failed to load');
-    this.art = hasAtlas() ? [teamArt({ color: this.g.teams[0].color, away: true }), teamArt({ color: this.g.teams[1].color, away: false })] : null;
+    this.art = [teamArt({ color: this.g.teams[0].color, away: true }), teamArt({ color: this.g.teams[1].color, away: false })]; this.arts = new Map();
+    this.umpArt = [0, 2, 1, 3].map((skin) => teamArt({ color: '#20242c', role: 'ump', skin })); this.nums = this.g.teams.map((t) => teamNumbers(t)); this.umpSig = null; this.puffT = 0;
     this.input = new Input(this.canvas);
-    this.time = 0; this.fx = []; this.pops = []; this.cam = { x: 0, y: 0 }; this.organN = 0;
+    this.time = 0; this.fx = []; this.pops = []; this.cam = { x: 0, y: 0 }; this.organN = 0; this.crUp = [0, 0, 0]; this.crDn = [0, 0, 0];
     this.paHalf = this.g.half; this.phase = 'intro'; this.t = 0; this.paused = false;
     this.view = this.snap();
     $('pausebtn').onclick = () => this.togglePause();
+    this.settings.replays ??= true; this.tape = [];
     this.banner('PLAY BALL!', this.info.label, 'gold', 2.2);
     crowd(theme(this.info.tierIdx).crowd); sfx.charge();
     this.startPA(true); this.phase = 'intro';
   }
+  // The crowd gets to its feet: the louder the cheer, the more of them (the keen ones first), and the longer they stay up.
+  cheer(v, groups) {
+    sfx.cheer(v);
+    const n = groups ?? (v >= 1 ? 3 : v >= 0.5 ? 2 : 1), dur = 1 + v * 1.7;
+    for (let k = 0; k < n; k++) { if (this.crDn[k] < this.time) this.crUp[k] = this.time + k * 0.14 + Math.random() * 0.08; this.crDn[k] = Math.max(this.crDn[k], this.time + dur * (1.2 - k * 0.2)); }
+  }
+  // lay the standing fans over the seats: each third of the crowd bobs in its own time
+  drawCrowd(lx, bg, ox, oy) {
+    const c = bg.crowd; if (!c) return;
+    const tense = this.phase !== 'over' && this.g.strikes === 2 && this.g.outs === 2 && !this.userBatting;   // one strike from the end of the inning: the keen ones are up already
+    for (let k = 0; k < 3; k++) {
+      const up = this.time >= this.crUp[k] && this.time < this.crDn[k];
+      if (up) lx.drawImage(c.layers[k], ox, oy - (Math.floor(this.time * 7 + k * 0.4) & 1) * 2 + 1);
+      else if (k === 0 && tense) lx.drawImage(c.layers[0], ox, oy + 1 - (Math.floor(this.time * 2.5) & 1));
+    }
+    // camera flashes: a few all the time, a lot of them when something big has just happened, more at night
+    const cl = theme(this.info.tierIdx).crowd, sp = c.sparks; if (!sp.length) return;
+    const big = this.shake > 0 || this.phase === 'contact' || this.phase === 'hrtrot' || this.time < this.crDn[2], n = Math.round((big ? 30 : 2) * cl * (this.wx.sky === 'night' ? 1.6 : 1) * (bg === this.fbg ? 3 : 1)), tk = Math.floor(this.time * 12);
+    lx.fillStyle = '#fff'; for (let i = 0; i < n; i++) { const q = sp[Math.floor(hash01(tk, i) * sp.length)]; lx.fillRect(q[0] + ox, q[1] + oy, K, K); }
+  }
+  // the club's kit on this particular man: his skin, his build (the tinted sheets are kept by the atlas)
+  artOf(side, p) { if (!p || p.id == null) return this.art[side]; const k = side * 100000 + p.id; let a = this.arts.get(k); if (!a) this.arts.set(k, (a = manArt(this.art[side], p))); return a; }
+  numOf(side, p) { return (p && this.nums[side].get(p.id)) || lookOf(p).num; }
   get userBatting() { return this.paHalf === this.us; } // whose plate appearance is on screen (the game state may already be a half ahead)
   snap() { const g = this.g; return { score: g.score.slice(), inning: g.inning, half: g.half, outs: g.outs, balls: g.balls, strikes: g.strikes, bases: g.bases.map((b) => !!b) }; }
-  destroy() { this.input.destroy(); crowd(0); this.dead = true; }
+  destroy() { this.input.destroy(); crowd(0); this.dead = true; for (const id of ['intro', 'lines', 'replaytag']) { const el = $(id); if (el) el.className = ''; } }
 
   // ---------- flow ----------
   startPA(first) {
     const g = this.g; this.paHalf = g.half;
-    if (this.userBatting) { const np = G.aiManage(g, 1 - g.half); if (np && !first) this.toast('Pitching change: ' + np.name); }
-    this.curBatter = G.batter(g); this.curPitcher = G.pitcher(g);
+    let newArm = null; if (this.userBatting) { const np = G.aiManage(g, 1 - g.half); if (np && !first) { this.toast('Pitching change: ' + np.name); newArm = np; } }
+    this.curBatter = G.batter(g); this.curPitcher = G.pitcher(g); this.def = G.defense(g);
+    if (first) { this.intro(this.curPitcher, 1 - g.half, true); setTimeout(() => { if (!this.dead && this.phase !== 'over') this.intro(this.curBatter, this.paHalf, false); }, 2400); }
+    else if (newArm) { this.intro(newArm, 1 - g.half, true); } else this.intro(this.curBatter, g.half, false);
     this.ox = 0; this.px0 = 0; this.lastCls = null;
     this.syncHud();
     if (!first && (this.organN++ % 3 === 0)) sfx.organ(this.organN);
@@ -73,7 +100,7 @@ export class Match {
   }
   nextPitch() {
     this.pitch = null; this.swingStart = null; this.swingT = null; this.plan = null; this.bp = null; this.mark = null; this.P = null; this.crossed = false; this.out = null; this.hitBall = false;
-    this.phase = 'ready'; this.t = 0; this.wait = 0.7 + Math.random() * 0.6; this.input.flush(); this.trail = []; this.power = false; this.bunting = false; this.steal = null; this.aiSteal = null;
+    this.phase = 'ready'; this.t = 0; this.wait = 0.7 + Math.random() * 0.6; this.input.flush(); this.trail = []; this.power = false; this.bunting = false; this.steal = null; this.aiSteal = null; this.pumpT = null; this.mittPop = false; this.mates = null; this.umpSig = null;
     if (this.g.balls === 3 && this.g.strikes === 2 && !this._full) { this._full = true; this.toast('FULL COUNT'); } else if (this.g.balls + this.g.strikes === 0) this._full = false;
     if (this.userBatting) { const g = this.g; this.plan = DU.aiPitchPlan(g.rng, this.curPitcher, { balls: g.balls, strikes: g.strikes }, this.info.aiSkill, this.curBatter); this.px0 = this.plan.x0; }
     if (!this.userBatting) {   // a quick runner on the other side may take off on this pitch
@@ -131,7 +158,7 @@ export class Match {
     this.pops.push({ text: st.res.safe ? 'SAFE!' : 'OUT!', col: st.res.safe ? '#8dfc9a' : '#ff6b5a', x: bx, y: by, t: 0, duel: true });
     this.fx.push({ kind: 'ddust', t: 0, x: bx, y: by, life: 0.5 });
     this.banner(st.res.safe ? 'STOLEN BASE!' : 'CAUGHT STEALING!', lead.p.name + (st.res.safe ? ' swipes ' : ' is thrown out at ') + (lead.from === 1 ? 'second' : 'third'), good ? 'gold' : 'red', 1.4);
-    st.res.safe ? sfx.safe() : sfx.out(); good ? sfx.cheer(0.5) : sfx.groan();
+    st.res.safe ? sfx.safe() : sfx.out(); good ? this.cheer(0.5) : sfx.groan();
     this.steal = null;
   }
   setHint() {
@@ -165,7 +192,7 @@ export class Match {
     g.pitchCount[side]++; G.pstat(g, p).pitches++;
     if (!this.userBatting) this.bp = DU.aiBatPlan(g.rng, this.curBatter, this.count0, this.pitch, this.lastCls);
     else if (this.settings.assist) this.bp = DU.aiBatPlan(g.rng, this.curBatter, this.count0, this.pitch, null);
-    this.phase = 'flight'; this.t = 0; sfx.throwBall();
+    this.phase = 'flight'; this.t = 0; sfx.throwBall(); this.tape = []; this.replayWant = null;
   }
   // square round to bunt: the bat goes out over the plate (the contact frame) and stays there until the ball arrives
   bunt() { if (this.swingStart != null || !this.pitch || this.crossed) return; this.swingStart = this.pitch.t; this.swingT = DU.CONTACT_T; this.bunting = true; this.power = false; if (this.userBatting) this.seenBat = true; }
@@ -202,10 +229,12 @@ export class Match {
     this.mark = { x: pitch.x, t: 0, strike: DU.inZone(pitch.x) };
     const sub = pitch.mph + ' mph ' + pitch.name + (note ? '  ·  ' + note : '');
     if (kind === 'inplay') {
-      sfx.crack(contact.q); this.fx.push({ kind: 'flash', t: 0, x: pitch.x, y: DU.PLATE_Y - BALL_H, life: 0.25 }); this.hitBall = true;
+      sfx.crack(contact.q); this.fx.push({ kind: 'flash', t: 0, x: pitch.x, y: DU.PLATE_Y - BALL_H, life: 0.25, q: contact.q }); this.hitBall = true; this.contactQ = contact.q;
+      for (let i = 0, n = 5 + Math.round(contact.q * 12); i < n; i++) { const a = Math.random() * Math.PI * 2, v = 30 + Math.random() * 90 * (0.4 + contact.q); this.fx.push({ kind: 'spark', t: 0, x: pitch.x, y: DU.PLATE_Y - BALL_H, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7 - 30, life: 0.25 + Math.random() * 0.25 }); }
+      if (contact.q > 0.8) this.white = 0.09;
       const human = !this.userBatting, leads = {}; if (this.steal && this.steal.broke) for (const x of this.steal.list) leads[x.from] = clamp(this.steal.el / x.tr, 0.05, 0.75); this.steal = null;
       this.P = createPlay(g.rng, { leads, ev: contact.ev, la: contact.la, sp: contact.sp, batter: b, runners: g.bases, outs: g.outs, defense: G.defense(g), park: g.park, carry: g.carry, slick: g.slick, humanDefense: human, humanOffense: this.userBatting });
-      this.evI = 0; this.saidRuns = 0; this.heldRuns = 0; this.hitstop = 0.06 + 0.12 * contact.q; this.shake = 0.1 + 0.22 * contact.q; this.btrail = []; this.phase = 'contact'; this.t = 0; this.callout('', sub);
+      this.evI = 0; this.saidRuns = 0; this.heldRuns = 0; this.contactAt = this.time; this.hitstop = 0.06 + 0.12 * contact.q; this.shake = 0.1 + 0.22 * contact.q; this.btrail = []; this.phase = 'contact'; this.t = 0; this.callout('', sub);
       const bp = f2p(0, 0); this.cam = { x: clamp(bp[0] - LW / 2, 0, fieldW - LW), y: clamp(bp[1] - LH * 0.7, 0, fieldH - LH) };
       return;
     }
@@ -224,7 +253,7 @@ export class Match {
     else if (kind === 'foul') { call = 'FOUL'; sfx.foul(); this.fx.push({ kind: 'foulball', t: 0, x: this.pitch.x, y: DU.PLATE_Y - BALL_H, vx: (Math.random() - 0.5) * 260, vy: -120 - Math.random() * 120, life: 0.9 }); }
     this.view = after; this.syncHud(); this.callout(call, sub);
     this.phase = 'call'; this.t = 0; this.callDur = 0.85;
-    if (out.result === 'K') { this.banner('STRIKEOUT!', out.desc, mine ? 'red' : 'gold', 1.5); this.callDur = 1.7; mine ? sfx.groan() : sfx.cheer(0.4); }
+    if (out.result === 'K') { this.pumpT = this.time + 1.0; this.banner('STRIKEOUT!', out.desc, mine ? 'red' : 'gold', 1.0); this.callDur = 2.1; mine ? sfx.groan() : this.cheer(0.4); }
     if (out.result === 'HBP') { this.banner('HIT BY PITCH', out.runs ? 'A run scores!' : 'Take your base', mine ? 'gold' : 'red', 1.4); this.callDur = 1.6; }
     if (out.result === 'BB') { this.banner('WALK', out.runs ? 'A run scores!' : 'Take your base', mine ? 'gold' : 'red', 1.4); this.callDur = 1.6; }
     this.throwOut(out);
@@ -236,21 +265,28 @@ export class Match {
     if (out.halfOver) {
       const g = this.g; this.phase = 'change'; this.t = 0; this.view = this.snap(); this.syncHud(); this.P = null; this.pitch = null; this.swingT = null;
       this.banner((g.half === 0 ? 'Top' : 'Bottom') + ' of the ' + ORD(g.inning), g.half === this.us ? 'You are up to bat' : 'Take the field', 'white', 1.9);
-      sfx.organ(this.organN++); return;
+      sfx.organ(this.organN++); this.lines(1.9); return;
     }
     if (out.paOver) return this.startPA();
     this.nextPitch();
   }
   finish() {
-    this.phase = 'over'; this.t = 0; this.view = this.snap(); this.syncHud(); this.P = null;
-    const g = this.g, won = g.winner === this.us, tie = g.winner < 0;
-    this.banner(won ? 'YOU WIN!' : tie ? 'TIE GAME' : 'FINAL', g.teams[0].abbr + ' ' + g.score[0] + '  –  ' + g.score[1] + ' ' + g.teams[1].abbr, won ? 'gold' : tie ? 'white' : 'red', 3);
-    won ? (sfx.win(), sfx.cheer(1)) : tie ? 0 : sfx.lose();
+    const g = this.g, won = g.winner === this.us, tie = g.winner < 0, inField = !!this.P && this.phase === 'playresult'; this.rp = null; $('replaytag').className = '';
+    this.phase = 'over'; this.t = 0; this.view = this.snap(); this.syncHud(); this.trot = null;
+    // on the field when it ended: the winners celebrate where they stand, and a win in the last at-bat brings the bench out
+    if (inField && g.winner >= 0) {
+      const P = this.P; for (const f of P.fielders) { f.moving = false; f.dive = null; } for (const r of P.runners) r.dir = 0;
+      this.party = g.winner;
+      if (g.winner === this.paHalf) { const t = g.teams[g.winner], men = t.players.slice(0, 11); this.mob = { side: g.winner, t0: this.time, men: men.map((q, i) => { const a = (i / men.length) * Math.PI * 2; return { p: q, x: Math.cos(a) * (9 + (i % 3) * 5), y: 8 + Math.sin(a) * (7 + (i % 2) * 5), wait: i * 0.09, run: 1.2 + (i % 4) * 0.12 }; }) }; }
+      this.overDur = this.mob ? 4.6 : 3.6;
+    } else { this.P = null; this.overDur = 3; }
+    this.banner(won ? 'YOU WIN!' : tie ? 'TIE GAME' : 'FINAL', g.teams[0].abbr + ' ' + g.score[0] + '  –  ' + g.score[1] + ' ' + g.teams[1].abbr, won ? 'gold' : tie ? 'white' : 'red', this.overDur);
+    won ? (sfx.win(), this.cheer(1.6)) : tie ? 0 : sfx.lose(); this.lines(this.overDur); $('intro').className = '';
   }
   simToEnd() {
     const g = this.g; let guard = 0;
     while (!g.over && guard++ < 6000) { if (g.balls === 0 && g.strikes === 0) { G.aiManage(g, 0); G.aiManage(g, 1); } G.autoPitch(g); }
-    this.paused = false; $('pause').style.display = 'none'; this.finish();
+    this.paused = false; $('pause').style.display = 'none'; this.P = null; this.finish();
   }
 
   // a bonus goal that can be ticked off on the spot gets a shout the moment it happens
@@ -269,10 +305,27 @@ export class Match {
     const b = this.curBatter, p = this.curPitcher; if (!b || !p) return;
     const side = g.pitcher[0] === p ? 0 : 1, bs = g.box[b.id] || { ab: 0, h: 0 }, stam = G.pitcherStamina(g, side);
     const bar = (v2) => `<span class="mini"><i style="width:${v2 * 10}%"></i></span>`;
-    $('bcard').innerHTML = `<div class="who"><em>AT BAT</em><b>${b.name}</b><small>${b.pos} · bats ${b.bats} · ${bs.h}-for-${bs.ab} today</small></div><div class="st">POW ${bar(b.pow)} CON ${bar(b.con)} SPD ${bar(b.spd)}</div>`;
-    $('pcard').innerHTML = `<div class="who"><em>PITCHING</em><b>${p.name}</b><small>${p.throws === 'L' ? 'Left' : 'Right'}-hander · ${g.pitchCount[side]} pitches</small></div><div class="st">ARM <span class="mini stam ${stam < 0.3 ? 'low' : ''}"><i style="width:${Math.round(stam * 100)}%"></i></span>${stam < 0.3 ? ' <u>TIRED</u>' : ''}</div>`;
+    const bSide = this.paHalf, face = (q, sd) => { const u = portrait(q, t[sd].color, sd === 0); return u ? `<img class="pic" src="${u}" style="background:linear-gradient(rgba(8,12,26,.5),rgba(8,12,26,.5)),${t[sd].color}">` : ''; };
+    $('bcard').innerHTML = `<div class="who">${face(b, bSide)}<em>AT BAT</em><b><span class="num">${this.numOf(bSide, b)}</span>${b.name}</b><small>${b.pos} · bats ${b.bats} · ${bs.h}-for-${bs.ab} today</small></div><div class="st">POW ${bar(b.pow)} CON ${bar(b.con)} SPD ${bar(b.spd)}</div>`;
+    $('pcard').innerHTML = `<div class="who">${face(p, side)}<em>PITCHING</em><b><span class="num">${this.numOf(side, p)}</span>${p.name}</b><small>${p.throws === 'L' ? 'Left' : 'Right'}-hander · ${g.pitchCount[side]} pitches</small></div><div class="st">ARM <span class="mini stam ${stam < 0.3 ? 'low' : ''}"><i style="width:${Math.round(stam * 100)}%"></i></span>${stam < 0.3 ? ' <u>TIRED</u>' : ''}</div>`;
     const newB = this._hudB !== b.id, newP = this._hudP !== p.id; this._hudB = b.id; this._hudP = p.id;
     $('bcard').className = 'card ' + (this.userBatting ? 'mine' : '') + (newB ? ' in' : ''); $('pcard').className = 'card ' + (!this.userBatting ? 'mine' : '') + (newP ? ' in' : '');
+  }
+  // the card that slides up from the bottom of the picture when a new man comes to the plate (or to the mound)
+  intro(p, side, pitching) {
+    const el = $('intro'); if (!el || !p) return; const t = this.g.teams[side], u = portrait(p, t.color, side === 0), cell = (k, v) => `<div>${v}<span>${k}</span></div>`;
+    let line, nums;
+    if (pitching) { const s = p.pseason, pb = this.g.pbox?.[p.id]; line = `${p.throws === 'L' ? 'Left' : 'Right'}-hander · ${t.name}`; nums = s && s.outs ? cell('ERA', ((s.r * 27) / s.outs).toFixed(2)) + cell('K', s.k) + cell('INN', Math.floor(s.outs / 3) + (s.outs % 3 ? '.' + (s.outs % 3) : '')) : cell('VEL', p.vel) + cell('BRK', p.brk) + cell('CTL', p.ctl); }
+    else { const s = p.season, bs = this.g.box[p.id] || { ab: 0, h: 0 }; line = `${p.pos} · bats ${p.bats} · ${bs.ab ? bs.h + '-for-' + bs.ab + ' today' : t.name}`; nums = s && s.ab ? cell('AVG', (s.h / s.ab).toFixed(3).replace(/^0/, '')) + cell('HR', s.hr) + cell('RBI', s.rbi) : cell('POW', p.pow) + cell('CON', p.con) + cell('SPD', p.spd); }
+    el.innerHTML = `<div class="pic" style="background:linear-gradient(rgba(8,12,26,.5),rgba(8,12,26,.5)),${t.color}">${u ? `<img src="${u}">` : ''}<i>${this.numOf(side, p)}</i></div><div class="txt"><em>${pitching ? 'NOW PITCHING' : 'NOW BATTING'}</em><b>${p.name}</b><small>${line}</small></div><div class="nums">${nums}</div>`;
+    el.className = 'show'; clearTimeout(this._it); this._it = setTimeout(() => (el.className = ''), 2500);
+  }
+  // the line score, shown between half-innings and at the end
+  lines(dur) {
+    const el = $('lines'); if (!el) return; const g = this.g, n = Math.max(g.innings, g.line[0].length), cols = Array.from({ length: n }, (_, i) => i);
+    const row = (k) => `<tr><td class="t"><i style="background:${g.teams[k].color}"></i>${g.teams[k].abbr}</td>${cols.map((i) => (g.line[k][i] == null ? '<td class="x">·</td>' : `<td>${g.line[k][i]}</td>`)).join('')}<td class="r">${g.score[k]}</td><td>${g.hits[k]}</td><td>${g.errors[k]}</td></tr>`;
+    el.innerHTML = `<table><tr><th></th>${cols.map((i) => `<th>${i + 1}</th>`).join('')}<th>R</th><th>H</th><th>E</th></tr>${row(0)}${row(1)}</table>`;
+    el.className = 'show'; clearTimeout(this._lt); this._lt = setTimeout(() => (el.className = ''), dur * 1000);
   }
   banner(big, small, color = 'white', dur = 1.5) { const el = $('banner'); el.innerHTML = `<b>${big}</b>${small ? `<span>${small}</span>` : ''}`; el.className = 'show ' + color; clearTimeout(this._bt); this._bt = setTimeout(() => (el.className = ''), dur * 1000); }
   callout(big, small) { const el = $('callout'); el.innerHTML = `${big ? `<b>${big}</b>` : ''}<span>${small || ''}</span>`; el.className = 'show'; clearTimeout(this._ct); this._ct = setTimeout(() => (el.className = ''), 1700); }
@@ -287,13 +340,15 @@ export class Match {
       ${(this.info.goals || []).length ? `<div class="goals"><h4>BONUS GOALS</h4>${this.info.goals.map((q) => { const ok = q.live ? goalMet(q, g, this.us) : null; return `<div class="${ok ? 'ok' : ''}"><span>${ok ? '✔ ' : ''}${q.text}</span><b>+$${q.amt}</b></div>`; }).join('')}</div>` : ''}
       <label class="chk"><input type="checkbox" id="assistchk" ${this.settings.assist ? 'checked' : ''}> Easy batting: your batter lines himself up, you just time the swing</label>
       <label class="chk"><input type="checkbox" id="autochk" ${this.settings.autoField ? 'checked' : ''}> Auto fielding: the computer runs and throws for your fielders</label>
+      <label class="chk"><input type="checkbox" id="replaychk" ${this.settings.replays !== false ? 'checked' : ''}> Slow-motion replays of home runs and great plays</label>
       <div class="row"><button class="btn" id="resume">Resume</button><button class="btn dark" id="simend">Sim to the end</button></div>
       <p class="dim tiny"><b>Batting:</b> ← → slide in the box, Space swings, X is a power swing (harder to time, hit farther), ↓ + Space bunts (hold ← or → to aim it). <b>Pitching:</b> ← → set up, Space pitches, hold ↓ fast / ↑ slow, steer with ← →. <b>Fielding:</b> arrows run, Space without the ball dives or jumps, X switches to another fielder, direction + Space throws (→ 1st, ↑ 2nd, ← 3rd, ↓ home; Space alone picks for you). <b>Running:</b> Space sends runners, X calls them back; while batting, ↑ sends a runner to steal (a slow pitch helps him, a fastball helps the catcher).</p>`;
-    el.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { const p = getPlayer(g.teams[this.us], +b.dataset.p); G.setPitcher(g, this.us, p); if (!this.userBatting) this.curPitcher = p; this.toast(p.name + ' comes in to pitch'); this.syncHud(); this.togglePause(); }));
+    el.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { const p = getPlayer(g.teams[this.us], +b.dataset.p); G.setPitcher(g, this.us, p); if (!this.userBatting) this.curPitcher = p; this.toast(p.name + ' comes in to pitch'); this.intro(p, this.us, true); this.syncHud(); this.togglePause(); }));
     $('resume').onclick = () => this.togglePause();
     $('simend').onclick = () => this.simToEnd();
     $('assistchk').onchange = (e) => { this.settings.assist = e.target.checked; this.onSettings?.(); this.setHint(); };
     $('autochk').onchange = (e) => { this.settings.autoField = e.target.checked; this.onSettings?.(); this.setHint(); };
+    $('replaychk').onchange = (e) => { this.settings.replays = e.target.checked; this.onSettings?.(); };
   }
 
   // ---------- update ----------
@@ -304,7 +359,8 @@ export class Match {
     if (this.dead) return;
     this.draw();
   }
-  update(dt) {
+  update(dt) { this.step(dt); this.record(); }
+  step(dt) {
     this.time += dt; this.t += dt;
     for (const f of this.fx) f.t += dt; this.fx = this.fx.filter((f) => f.t < (f.life || 1));
     for (const p of this.pops) p.t += dt; this.pops = this.pops.filter((p) => p.t < 1.1);
@@ -313,6 +369,7 @@ export class Match {
     if (this.flinch > 0) this.flinch -= dt;
     if (this.shake > 0) this.shake -= dt;
     if (this.xf > 0) this.xf -= dt;
+    if (this.white > 0) this.white -= dt;
     const ax = this.input.axis(), g = this.g;
     const inDuel = this.phase === 'ready' || this.phase === 'windup' || this.phase === 'flight';
     this.stepSteal(dt, ax);
@@ -341,11 +398,19 @@ export class Match {
       case 'contact': if (this.t > this.hitstop) { this.phase = 'field'; this.t = 0; this.input.flush(); this.setHint(); } break;
       case 'field': this.stepField(dt, ax); break;
       case 'hrtrot': this.stepTrot(dt); break;
-      case 'playresult': if (this.t > this.resDur) this.afterPitch(); break;
+      case 'playresult': if (this.t > this.resDur && !this.startReplay()) this.afterPitch(); break;
+      case 'replay': {
+        const rp = this.rp; rp.clock += dt * (rp.clock < rp.split ? rp.s0 : rp.s1); while (rp.i < rp.fr.length - 1 && rp.fr[rp.i + 1].T <= rp.clock) rp.i++;
+        if (rp.clock > rp.end + 0.12 || (this.t > 0.5 && (this.input.hit('a') || this.input.hit('b')))) { this.rp = null; $('replaytag').className = ''; this.afterPitch(); }
+        break;
+      }
       case 'change': if (this.t > 1.9) this.startPA(); break;
-      case 'over': if (this.t > 3 && !this.ended) { this.ended = true; this.onEnd(this.g); } break;
+      case 'over':
+        if (this.P) { const q = f2p(0, 26), cx = clamp(q[0] - LW / 2, 0, fieldW - LW), cy = clamp(q[1] - LH * 0.5, 0, fieldH - LH), a = Math.min(1, dt * 2.2); if (this.mob) { this.cam.x += (cx - this.cam.x) * a; this.cam.y += (cy - this.cam.y) * a; } if (this.party === this.us && Math.random() < dt * 2.5) this.fx.push({ kind: 'firework', t: 0, x: 160 + Math.random() * 960, y: 80 + Math.random() * 240, hue: Math.random() * 360, life: 1.6 }); }
+        if (this.t > (this.overDur || 3) && !this.ended) { this.ended = true; this.onEnd(this.g); } break;
     }
   }
+  record() { if (this.phase === 'flight' || this.phase === 'contact' || this.phase === 'field') { this.tape.push(this.capture()); if (this.tape.length > 540) this.tape.shift(); } }
   stepField(dt, ax) {
     const P = this.P, human = P.humanDefense && !this.settings.autoField;
     const inp = { auto: !!this.settings.autoField };
@@ -357,7 +422,8 @@ export class Match {
     } else { if (this.input.hit('a')) { inp.advance = true; this.seenRun = true; } if (this.input.hit('b')) { inp.retreat = true; this.seenRun = true; } }
     stepPlay(P, dt * (human ? FIELD_PACE * 0.88 : FIELD_PACE), inp);
     while (this.evI < P.events.length) this.playEvent(P.events[this.evI++]);
-    if (P.ball.mode !== 'held') { (this.btrail ||= []).push([P.ball.x, P.ball.y, P.ball.z]); if (this.btrail.length > 9) this.btrail.shift(); } else this.btrail = [];
+    if (P.ball.mode !== 'held') { (this.btrail ||= []).push([P.ball.x, P.ball.y, P.ball.z]); if (this.btrail.length > (P.ball.mode === 'hit' ? 14 : 9)) this.btrail.shift(); } else this.btrail = [];
+    this.groundFx(P, dt);
     // camera
     const b = P.ball, bp = f2p(b.x, b.y); let tx = bp[0], ty = bp[1];
     if (human && P.ctrl >= 0 && (b.mode === 'hit' || b.mode === 'loose')) { const f = P.fielders[P.ctrl], fp = f2p(f.x, f.y); if (Math.abs(fp[0] - tx) < LW * 0.8 && Math.abs(fp[1] - ty) < LH * 0.8) { tx = (tx + fp[0]) / 2; ty = (ty + fp[1]) / 2; } }
@@ -365,14 +431,42 @@ export class Match {
     this.cam.x += (cx - this.cam.x) * a; this.cam.y += (cy - this.cam.y) * a;
     if (P.done) { if (P.path.hr && P.result.kind === 'HR') this.startTrot(); else this.showPlayResult(); }
   }
+  // ---------- replays ----------
+  // Every frame of a pitch and the play that follows is kept as a small record of where everything was (not as pictures),
+  // so a home run or a diving catch can be drawn again, slowly, from the same record.
+  capture() {
+    const P = this.P; let Pc = null;
+    if (P) { const fs = P.fielders.map((f) => ({ ...f, dive: f.dive && { ...f.dive } })); Pc = { ...P, ball: { ...P.ball, holder: P.ball.holder ? fs[P.ball.holder.i] : null }, fielders: fs, runners: P.runners.map((r) => ({ ...r })) }; }
+    return { T: this.time, phase: this.phase, t: this.t, px0: this.px0, ox: this.ox, swingT: this.swingT, bunting: this.bunting, hitBall: this.hitBall, crossed: this.crossed, hitstop: this.hitstop, flinch: this.flinch, pitch: this.pitch && { ...this.pitch }, trail: this.trail.slice(), mark: this.mark && { ...this.mark }, cam: { ...this.cam }, fx: this.fx.filter((f) => f.kind !== 'firework').map((f) => ({ ...f })), btrail: (this.btrail || []).slice(), umpSig: this.umpSig, P: Pc };
+  }
+  startReplay() {
+    const w = this.replayWant; this.replayWant = null;
+    if (!w || this.settings.replays === false || (this.out && this.out.gameOver)) return false;
+    const fr = this.tape.filter((f) => f.T >= w.a && f.T <= w.b); if (fr.length < 12) return false;
+    this.rp = { fr, i: 0, clock: fr[0].T, split: w.split ?? Infinity, s0: w.s0 ?? 0.4, s1: w.s1 ?? 0.4, end: fr[fr.length - 1].T };
+    this.phase = 'replay'; this.t = 0; this.input.flush(); $('replaytag').className = 'show'; sfx.whoosh(); return true;
+  }
+  // dust kicked up off the dirt: by spikes, by a ball skipping through the infield, by one coming down; and a glitter behind a ball that is gone
+  groundFx(P, dt) {
+    const b = P.ball, dirt = (x, y) => { const dm = Math.hypot(x, y - 60.5); return Math.hypot(x, y) <= 13 || (dm <= 95 && Math.abs(x) + Math.abs(y - 63.64) > 54); };
+    const was = this._bz ?? 0; this._bz = b.mode === 'held' ? 0 : b.z;
+    if (b.mode !== 'held' && was > 1.2 && b.z <= 1.2 && P.landed) this.fx.push({ kind: dirt(b.x, b.y) ? 'dust' : 'puff', t: 0, x: b.x, y: b.y, life: 0.35 });      // a bounce
+    this.puffT -= dt; if (this.puffT > 0) return; this.puffT = 0.11;
+    if (b.mode !== 'held' && b.z < 1.5 && dirt(b.x, b.y) && this.btrail.length > 2) { const q = this.btrail[this.btrail.length - 3]; if (Math.hypot(b.x - q[0], b.y - q[1]) > 2.2) this.fx.push({ kind: 'puff', t: 0, x: b.x, y: b.y, life: 0.3 }); }
+    for (const r of P.runners) { if (r.scored || r.out || r.dir === 0 || P.t < r.t0) continue; const xy = runnerXY(r); if (dirt(xy[0], xy[1]) && Math.random() < 0.6) this.fx.push({ kind: 'puff', t: 0, x: xy[0], y: xy[1] - 1, life: 0.3 }); }
+    for (const f of P.fielders) if (f.moving && !f.dive && dirt(f.x, f.y) && Math.random() < 0.35) this.fx.push({ kind: 'puff', t: 0, x: f.x, y: f.y - 1, life: 0.3 });
+    if (P.path.hr && b.mode === 'hit') for (let i = 0; i < 2; i++) this.fx.push({ kind: 'twinkle', t: 0, x: b.x, y: b.y, z: b.z, dx: (Math.random() - 0.5) * 10, life: 0.5 + Math.random() * 0.3 });
+  }
   // ---------- the home run moment: everybody on base jogs home while the fireworks go off ----------
   startTrot() {
     const P = this.P, pl = P.result, mine = this.userBatting;
     this.phase = 'hrtrot'; this.t = 0; this.fwT = 0; this.input.flush();
     this.trot = P.runners.map((r) => ({ from: r.isBatter ? 0 : r.origin, home: false })).sort((a, b) => b.from - a.from);
     for (const f of P.fielders) { f.moving = false; f.dive = null; }
+    { const t = this.g.teams[this.paHalf], on = new Set(P.runners.map((r) => r.p.id)), next = t.lineup.map((id) => getPlayer(t, id)).filter((q) => q && !on.has(q.id)).slice(0, mine ? 4 : 2); this.mates = next.map((q, i) => ({ p: q, x: (this.paHalf ? 1 : -1) * (15 + i * 8), y: -3 + [9, -8, 2, -15][i] })); this.matesT0 = this.time; }
     this.banner(pl.desc, pl.dist + ' feet!', mine ? 'gold' : 'red', TROT + 0.6);
-    sfx.cheer(mine ? 1.6 : 0.5); this.shake = 0.25;
+    if (this.contactAt != null) this.replayWant = { a: this.contactAt - 0.36, b: this.contactAt + 1.7, split: this.contactAt + 0.12, s0: 0.28, s1: 0.5 };
+    this.cheer(mine ? 1.6 : 0.5, mine ? 3 : 1); this.shake = 0.25;
   }
   stepTrot(dt) {
     const P = this.P, half = this.paHalf, u = this.t / TROT;
@@ -386,23 +480,23 @@ export class Match {
   playEvent(e) {
     const good = this.userBatting;
     const pop = (text, col, x, y) => this.pops.push({ text, col, x, y, t: 0 });
-    if (e.kind === 'catch') { sfx.pop(); good ? sfx.groan() : sfx.cheer(0.3); if (e.x != null) this.fx.push({ kind: 'ring', t: 0, x: e.x, y: e.y, life: 0.3 }); }
-    else if (e.kind === 'land') { for (; this.heldRuns > 0; this.heldRuns--) { sfx.safe(); good ? sfx.cheer(0.6) : sfx.groan(); pop('RUN!', '#ffe066', 0, 0); this.saidRuns = (this.saidRuns || 0) + 1; } sfx.thud(); if (e.x != null) this.fx.push({ kind: 'dust', t: 0, x: e.x, y: e.y, life: 0.5 }); }
-    else if (e.kind === 'wall') { sfx.thud(); sfx.cheer(0.3); this.shake = 0.15; }
+    if (e.kind === 'catch') { sfx.pop(); good ? sfx.groan() : this.cheer(0.3); if (e.x != null) this.fx.push({ kind: 'ring', t: 0, x: e.x, y: e.y, life: 0.3 }); }
+    else if (e.kind === 'land') { for (; this.heldRuns > 0; this.heldRuns--) { sfx.safe(); good ? this.cheer(0.6) : sfx.groan(); pop('RUN!', '#ffe066', 0, 0); this.saidRuns = (this.saidRuns || 0) + 1; } sfx.thud(); if (e.x != null) this.fx.push({ kind: 'dust', t: 0, x: e.x, y: e.y, life: 0.5 }); }
+    else if (e.kind === 'wall') { sfx.thud(); this.cheer(0.3); this.shake = 0.15; if (e.x != null) { this.fx.push({ kind: 'ring', t: 0, x: e.x, y: e.y, life: 0.3 }); this.fx.push({ kind: 'dust', t: 0, x: e.x, y: e.y - 4, life: 0.5 }); } }
     else if (e.kind === 'field' || e.kind === 'catchthrow') { sfx.pop(); if (e.x != null) this.fx.push({ kind: 'ring', t: 0, x: e.x, y: e.y, life: 0.3 }); }
     else if (e.kind === 'throw') sfx.throwBall();
-    else if (e.kind === 'out') { sfx.out(); pop('OUT!', '#ff6b5a', e.x, e.y); this.fx.push({ kind: 'dust', t: 0, x: e.x, y: e.y, life: 0.5 }); }
-    else if (e.kind === 'reach') { pop('SAFE', '#8dfc9a', BASES[e.base][0], BASES[e.base][1]); this.fx.push({ kind: 'dust', t: 0, x: BASES[e.base][0], y: BASES[e.base][1], life: 0.5 }); }
+    else if (e.kind === 'out') { this.umpSig = { base: e.base || 1, out: true, t: this.time }; sfx.out(); pop('OUT!', '#ff6b5a', e.x, e.y); this.fx.push({ kind: 'dust', t: 0, x: e.x, y: e.y, life: 0.5 }); }
+    else if (e.kind === 'reach') { this.umpSig = { base: e.base, out: false, t: this.time }; pop('SAFE', '#8dfc9a', BASES[e.base][0], BASES[e.base][1]); this.fx.push({ kind: 'dust', t: 0, x: BASES[e.base][0], y: BASES[e.base][1], life: 0.5 }); }
     else if (e.kind === 'score') {
       // with two out and the ball still in the air, a runner crossing the plate counts for nothing if it is caught: say nothing yet
       const P = this.P; if (P.outs0 === 2 && P.ball.mode === 'hit' && P.path.air && !P.landed) this.heldRuns = (this.heldRuns || 0) + 1;
-      else { sfx.safe(); good ? sfx.cheer(0.6) : sfx.groan(); pop('RUN!', '#ffe066', 0, 0); this.saidRuns = (this.saidRuns || 0) + 1; }
+      else { sfx.safe(); good ? this.cheer(0.6) : sfx.groan(); pop('RUN!', '#ffe066', 0, 0); this.saidRuns = (this.saidRuns || 0) + 1; }
     }
     else if (e.kind === 'error') { pop('ERROR!', '#ffb14a', e.x, e.y); sfx.thud(); }
     else if (e.kind === 'dive' || e.kind === 'jump') { sfx.whoosh(); this.seenDive = true; }
-    else if (e.kind === 'greatplay') { pop(e.air ? 'GREAT CATCH!' : 'GREAT STOP!', '#ffe066', e.x, e.y); sfx.cheer(0.7); this.shake = 0.12; }
+    else if (e.kind === 'greatplay') { this.replayWant = { a: this.time - 1.2, b: this.time + 0.5, s0: 0.4 }; pop(e.air ? 'GREAT CATCH!' : 'GREAT STOP!', '#ffe066', e.x, e.y); this.cheer(0.7); this.shake = 0.12; }
     else if (e.kind === 'switch') sfx.click?.();
-    else if (e.kind === 'hrcall') sfx.cheer(1.2);
+    else if (e.kind === 'hrcall') this.cheer(1.2);
     else if (e.kind === 'hr') { sfx.homer(); for (let i = 0; i < 5; i++) this.fx.push({ kind: 'firework', t: -i * 0.28, x: 200 + Math.random() * 880, y: 90 + Math.random() * 220, hue: Math.random() * 360, life: 1.6 }); }
   }
   showPlayResult() {
@@ -421,16 +515,19 @@ export class Match {
     this.saidRuns = 0; this.heldRuns = 0;
     this.resDur = pl.kind === 'HR' ? (this.afterTrot ? 1.3 : 2.8) : 1.5;
     this.banner(big, small, color, this.resDur);
-    if (pl.kind !== 'HR' && hit && mine) sfx.cheer(0.4 + pl.hitBases * 0.2);
+    if (pl.kind !== 'HR' && hit && mine) this.cheer(0.4 + pl.hitBases * 0.2);
   }
 
   // ---------- draw ----------
   draw() {
-    const lx = this.lx, ctx = this.ctx, field = this.P && (this.phase === 'field' || this.phase === 'playresult' || this.phase === 'hrtrot');
+    const lx = this.lx, ctx = this.ctx, rp = this.phase === 'replay' && this.rp ? this.rp.fr[this.rp.i] : null; let keep = null;
+    if (rp) { const sw = { ...rp, time: rp.T, steal: null, trot: null, mates: null, mob: null, pumpT: null, mittPop: true }; delete sw.T; keep = {}; for (const k in sw) { keep[k] = this[k]; this[k] = sw[k]; } }   // step into the record for one picture
+    const field = this.P && (this.phase === 'field' || this.phase === 'playresult' || this.phase === 'hrtrot' || this.phase === 'over');
     // cutting between the plate and the field: keep the last frame of the old view and dissolve out of it
     if (this._wasField != null && field !== this._wasField) { this.snapCv.getContext('2d').drawImage(this.canvas, 0, 0); this.xf = 0.22; }
     this._wasField = field;
     if (field) this.drawField(lx); else this.drawDuel(lx);
+    if (keep) Object.assign(this, keep);
     const sh = this.shake > 0 ? Math.min(1, this.shake / 0.3) * 10 : 0, ox = sh ? Math.round((Math.random() - 0.5) * sh) : 0, oy = sh ? Math.round((Math.random() - 0.5) * sh) : 0;
     ctx.imageSmoothingEnabled = false; if (sh) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, LW * SCALE, LH * SCALE); } ctx.drawImage(this.lo, ox, oy, LW * SCALE, LH * SCALE);
     if (this.light.mul) { ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = this.light.mul; ctx.fillRect(0, 0, LW * SCALE, LH * SCALE); ctx.globalCompositeOperation = 'source-over'; }
@@ -439,6 +536,8 @@ export class Match {
       const tk = this.time * 900, Wp = LW * SCALE, Hp = LH * SCALE;
       for (let i = 0; i < 90; i++) { const near = i % 6 === 0, sp = near ? 1.5 : 1, x0 = hash01(i, 3) * (Wp + 200), y = (hash01(i, 5) * Hp + tk * sp * (0.8 + hash01(i, 9) * 0.4)) % (Hp + 40) - 20, x = x0 - y * 0.18; ctx.fillStyle = near ? 'rgba(214,226,255,.5)' : 'rgba(196,212,246,.32)'; for (let k = 0; k < (near ? 5 : 3); k++) ctx.fillRect(Math.round((x - k * 1.5) / 2) * 2, Math.round((y + k * 6) / 2) * 2, 2, 6); }
     }
+    if (rp) { ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, LW * SCALE, 40); ctx.fillRect(0, LH * SCALE - 40, LW * SCALE, 40); }
+    if (this.white > 0) { ctx.fillStyle = `rgba(255,255,255,${(0.4 * Math.min(1, this.white / 0.09)).toFixed(2)})`; ctx.fillRect(0, 0, LW * SCALE, LH * SCALE); }
     if (this.xf > 0) { ctx.globalAlpha = Math.min(1, this.xf / 0.22); ctx.drawImage(this.snapCv, 0, 0); ctx.globalAlpha = 1; }
     if (!field) for (const p of this.pops) if (p.duel) { const sx = p.x * 4, sy = p.y * 4 - 80 - p.t * 40; ctx.globalAlpha = clamp(1.6 - p.t * 1.5, 0, 1); ctx.font = '900 30px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = OUTLINE; ctx.strokeText(p.text, sx, sy); ctx.fillStyle = p.col; ctx.fillText(p.text, sx, sy); ctx.globalAlpha = 1; }
     if (field) for (const p of this.pops) { if (p.duel) continue; const q = f2p(p.x, p.y), sx = (q[0] - this.cam.x) * SCALE, sy = (q[1] - this.cam.y) * SCALE - 70 - p.t * 40; ctx.globalAlpha = clamp(1.6 - p.t * 1.5, 0, 1); ctx.font = '900 30px Impact, "Arial Black", sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 6; ctx.strokeStyle = OUTLINE; ctx.strokeText(p.text, sx, sy); ctx.fillStyle = p.col; ctx.fillText(p.text, sx, sy); ctx.globalAlpha = 1; }
@@ -446,45 +545,58 @@ export class Match {
     for (const f of this.fx) if (f.kind === 'firework' && f.t > 0) { const n = 20, r = Math.round(f.t * 150 * (1 - f.t * 0.25)); ctx.globalAlpha = clamp(1.4 - f.t, 0, 1); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; ctx.fillStyle = `hsl(${f.hue + i * 5},100%,${60 + (i % 3) * 10}%)`; ctx.fillRect(Math.round((f.x + Math.cos(a) * r) / 8) * 8, Math.round((f.y + Math.sin(a) * r + f.t * f.t * 40) / 8) * 8, 8, 8); } ctx.globalAlpha = 1; }
   }
   drawDuel(lx) {
-    const fSide = 1 - this.paHalf, bSide = this.paHalf, p = this.curPitcher, b = this.curBatter, fa = this.art[fSide], ba = this.art[bSide];
+    const fSide = 1 - this.paHalf, bSide = this.paHalf, p = this.curPitcher, b = this.curBatter, g = this.g, D = this.def || {};
     const R = (v) => Math.round(v * K), rect = (x, y, w, h) => lx.fillRect(R(x), R(y), R(w), R(h));
     lx.drawImage(this.bg, 0, 0);
-    // the crowd: a few camera flashes, a lot of them when something big has just happened
-    const cl = theme(this.info.tierIdx).crowd; if (cl > 0) { const big = this.shake > 0 || this.phase === 'contact', n = Math.round((big ? 26 : 3) * cl), tk = Math.floor(this.time * 12); lx.fillStyle = '#fff'; for (let i = 0; i < n; i++) lx.fillRect(Math.floor(hash01(tk, i) * LW), R(4 + hash01(tk + 7, i) * 14), K, K); }
+    this.drawCrowd(lx, this.bg, 0, 0);
+    if (this.bg.board) {                 // the scoreboard out in centre field keeps the score too
+      const bd = this.bg.board, v = this.view, t = g.teams;
+      for (let k = 0; k < 2; k++) { const x0 = bd.x + k * (bd.w / 2) + (k ? 1 : 0); lx.fillStyle = t[k].color; lx.fillRect(x0 + 3, bd.y + 3, 4, bd.h - 6); paintNumber(lx, Math.min(99, v.score[k]), x0 + bd.w / 4 + 3, bd.y + bd.h / 2, 2, v.half === k ? '#ffd24a' : '#c89a3a'); }
+    }
     const bob = (i) => (Math.floor(this.time * 1.5 + i * 0.37) % 2 ? 0 : 1);   // everybody breathes, each in his own time
-    [[112, 52], [208, 52], [40, 86], [280, 86]].forEach(([x, y], i) => { shadow(lx, R(x), R(y), 9 * K); drawArt(lx, fa, 'inf', 0, R(x), R(y) - bob(i)); });
+    [[112, 52, 'SS'], [208, 52, '2B'], [40, 86, '3B'], [280, 86, '1B']].forEach(([x, y, pos], i) => { shadow(lx, R(x), R(y), 9 * K); drawArt(lx, this.artOf(fSide, D[pos]), 'g_inf', 0, R(x), R(y) - bob(i)); });
     // runners waiting on their bases
     const st = this.steal && this.steal.broke ? this.steal : null;
     if (st) for (const x of st.list) {
-      const a = DUEL_BASES[x.from - 1], z = DUEL_BASES[x.from], k = clamp(st.el / x.tr, 0, 1), rx = a[0] + (z[0] - a[0]) * k, ry = a[1] + (z[1] - a[1]) * k + 1, slide = k > 0.86 && k < 1;
+      const a = DUEL_BASES[x.from - 1], z = DUEL_BASES[x.from], k = clamp(st.el / x.tr, 0, 1), rx = a[0] + (z[0] - a[0]) * k, ry = a[1] + (z[1] - a[1]) * k + 1, slide = k > 0.86 && k < 1, ra = this.artOf(bSide, x.p);
       shadow(lx, R(rx), R(ry), (slide ? 13 : 9) * K);
-      if (k >= 1) drawArt(lx, ba, 'inf', 0, R(rx), R(ry)); else drawArt(lx, ba, slide ? 'dive_s' : 'run_s', slide ? 0 : Math.floor(this.time * 12), R(rx), R(ry), z[0] < a[0]);
+      if (k >= 1) drawArt(lx, ra, 'inf', 0, R(rx), R(ry)); else drawArt(lx, ra, slide ? ((x.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s') : 'run_s', slide ? 0 : Math.floor(this.time * 12), R(rx), R(ry), z[0] < a[0]);
       if (slide && !x.dust) { x.dust = true; this.fx.push({ kind: 'ddust', t: 0, x: rx, y: ry, life: 0.5 }); }
     }
     if (st && st.res && !st.done) {   // the catcher's throw
       const pop = Math.min(0.4, st.res.tc * 0.35), k = clamp((st.at - pop) / (st.res.tc - pop), 0, 1), z = DUEL_BASES[st.list[0].from];
       if (st.at > pop) { const tx = DU.PLATE_X + (z[0] - DU.PLATE_X) * k, ty = DU.PLATE_Y - 6 + (z[1] - 8 - DU.PLATE_Y + 6) * k - Math.sin(Math.PI * k) * 10; lx.fillStyle = 'rgba(0,0,0,.3)'; lx.fillRect(R(tx) - K, R(ty + 8 + Math.sin(Math.PI * k) * 10), 3 * K, K); pball(lx, R(tx), R(ty), Math.round((2 - k) * K)); }
     }
-    this.view.bases.forEach((on, i) => { if (!on || (st && st.list.some((x) => x.from === i + 1))) return; const [bx0, by0] = DUEL_BASES[i], rx = bx0 + (i === 0 ? -5 : i === 2 ? 5 : 6), ry = by0 + 1; shadow(lx, R(rx), R(ry), 9 * K); drawArt(lx, ba, 'inf', 0, R(rx), R(ry) - bob(i + 5)); });
-    // pitcher: the baked windup runs frames 0..6, release near 6.5, follow-through after
-    const px = DU.PLATE_X + this.px0, py = DU.MOUND_Y + 4, n = frames('pit');
-    let pf = 0;
-    if (this.phase === 'windup') pf = Math.round((this.t / WIND) * 6.4);
+    this.view.bases.forEach((on, i) => { if (!on || (st && st.list.some((x) => x.from === i + 1))) return; const [bx0, by0] = DUEL_BASES[i], rx = bx0 + (i === 0 ? -5 : i === 2 ? 5 : 6), ry = by0 + 1; shadow(lx, R(rx), R(ry), 9 * K); drawArt(lx, this.artOf(bSide, g.bases[i]), 'inf', 0, R(rx), R(ry) - bob(i + 5)); });
+    // pitcher: the baked windup runs frames 0..6, release near 6.5, follow-through after. A strikeout gets a pump of the fist.
+    const px = DU.PLATE_X + this.px0, py = DU.MOUND_Y + 4, n = frames('pit'), pa = this.artOf(fSide, p);
+    let pf = 0, psheet = 'pit';
+    if (this.pumpT != null && this.time >= this.pumpT && this.time - this.pumpT < 1.3) { psheet = 'pump'; pf = Math.min(3, Math.floor(((this.time - this.pumpT) / 0.45) * 4)); }
+    else if (this.phase === 'windup') pf = Math.round((this.t / WIND) * 6.4);
     else if (this.pitch && (this.phase === 'flight' || this.phase === 'call' || this.phase === 'contact')) pf = Math.min(n - 1, 7 + Math.floor((this.phase === 'flight' ? this.t : 0.6 + this.t) * 9));
-    shadow(lx, R(px), R(py), 13 * K); drawArt(lx, fa, 'pit', pf, R(px), R(py) - (pf === 0 ? bob(9) : 0), p.throws === 'L');
+    shadow(lx, R(px), R(py), 13 * K); drawArt(lx, pa, psheet, pf, R(px), R(py) - (pf === 0 && psheet === 'pit' ? bob(9) : 0), p.throws === 'L');
     if (this.mark && this.mark.t < 1.6 && this.phase !== 'flight') { lx.fillStyle = this.mark.strike ? '#ffe066' : '#ff6b5a'; rect(this.mark.x - 1, DU.PLATE_Y - BALL_H, 3, 1); rect(this.mark.x, DU.PLATE_Y - BALL_H - 1, 1, 3); }
     if (!this.userBatting && this.phase === 'ready' && Math.floor(this.time * 4) % 2) { lx.fillStyle = '#ffe066'; rect(px - 1.5, py + 3, 3, 1); rect(px - 0.5, py + 4, 1, 1); }
-    const pitch = this.pitch;
-    if (pitch && (this.phase === 'flight' || this.phase === 'call') && !this.hitBall) {
-      const pr = DU.pitchProg(pitch);
-      if (pr < 1.2) { const by = DU.MOUND_Y - 12 + (DU.PLATE_Y - BALL_H - DU.MOUND_Y + 12) * pr, sy = DU.MOUND_Y + 3 + (DU.PLATE_Y + 1 - DU.MOUND_Y - 3) * pr, r = Math.round((1 + pr * 1.2) * K); lx.fillStyle = 'rgba(0,0,0,.3)'; lx.fillRect(R(pitch.x) - r, R(sy), 2 * r + 1, K);
+    const pitch = this.pitch, taken = pitch && !this.hitBall && (this.phase === 'flight' || this.phase === 'call');
+    // the catcher's mitt goes to the ball; the ball vanishes into it with a puff
+    const MITT_Y = DU.PLATE_Y + 8.5, pr = pitch ? DU.pitchProg(pitch) : 0, caught = taken && pr >= 1.1;
+    let mx = DU.PLATE_X; if (pitch && this.phase !== 'ready' && this.phase !== 'windup') mx = DU.PLATE_X + (pitch.x - DU.PLATE_X) * clamp(pr * 1.3, 0, 1);
+    if (caught && !this.mittPop) { this.mittPop = true; this.fx.push({ kind: 'ddust', t: 0, x: mx, y: MITT_Y - 1, life: 0.3 }); }
+    if (taken && !caught) {
+      if (pr < 1.2) { const by = DU.MOUND_Y - 12 + (DU.PLATE_Y - BALL_H - DU.MOUND_Y + 12) * Math.min(pr, 1) + (pr > 1 ? (MITT_Y - 3 - DU.PLATE_Y + BALL_H) * ((pr - 1) / 0.1) : 0), sy = DU.MOUND_Y + 3 + (DU.PLATE_Y + 1 - DU.MOUND_Y - 3) * pr, r = Math.round((1 + pr * 1.2) * K); lx.fillStyle = 'rgba(0,0,0,.3)'; lx.fillRect(R(pitch.x) - r, R(sy), 2 * r + 1, K);
         if (pr <= 1) this.trail.forEach(([tx, tp], i) => { if (i >= this.trail.length - 1 || i % 2) return; lx.globalAlpha = 0.12 + 0.06 * i; const ty = DU.MOUND_Y - 12 + (DU.PLATE_Y - BALL_H - DU.MOUND_Y + 12) * tp, tr = Math.max(K, Math.round((1 + tp * 1.2) * K) - K); lx.fillStyle = '#fff'; lx.fillRect(R(tx) - tr, R(ty) - tr, 2 * tr, 2 * tr); lx.globalAlpha = 1; });
-        pball(lx, R(pitch.x), R(by), r); }
+        pball(lx, R(pitch.x), R(by), r, Math.floor(this.time * 20) & 1); }
     }
     for (const f of this.fx) {
-      if (f.kind === 'flash') { lx.fillStyle = '#fff'; const r = 3 + Math.round(f.t * 60); rect(f.x - r, f.y - 1, r * 2, 2); rect(f.x - 1, f.y - r, 2, r * 2); }
+      if (f.kind === 'flash') {         // the crack of the bat: a star that opens and is gone
+        const u = f.t / f.life, r = 4 + Math.round(u * (26 + 30 * (f.q || 0.5))); lx.fillStyle = u < 0.4 ? '#fff' : '#ffe9a0'; lx.globalAlpha = 1 - u * 0.6;
+        rect(f.x - r, f.y - 1, r * 2, 2); rect(f.x - 1, f.y - r * 0.8, 2, r * 1.6);
+        for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (let k = 2; k < r * 0.6; k += 2) rect(f.x + dx * k - 0.5, f.y + dy * k * 0.7 - 0.5, 1.5, 1.5);
+        lx.globalAlpha = 1;
+      }
+      if (f.kind === 'spark') { const u = f.t / f.life; lx.fillStyle = u < 0.5 ? '#fff6c8' : '#ffc84a'; lx.globalAlpha = 1 - u; rect(f.x + f.vx * f.t - 0.5, f.y + f.vy * f.t + 120 * f.t * f.t - 0.5, 1.5, 1.5); lx.globalAlpha = 1; }
       if (f.kind === 'ddust') { const u = f.t / f.life, r = 2 + u * 6; lx.fillStyle = `rgba(222,196,150,${(0.7 * (1 - u)).toFixed(2)})`; for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4; rect(f.x + Math.cos(a) * r - 1, f.y + Math.sin(a) * r * 0.5 - u * 3 - 1, 2, 2); } }
-      if (f.kind === 'foulball') pball(lx, R(f.x + f.vx * f.t), R(f.y + f.vy * f.t + 200 * f.t * f.t), 2 * K);
+      if (f.kind === 'foulball') pball(lx, R(f.x + f.vx * f.t), R(f.y + f.vy * f.t + 200 * f.t * f.t), 2 * K, Math.floor(this.time * 20) & 1);
     }
     if (this.phase === 'contact' && this.P) {
       const u = Math.min(1, this.t / Math.max(0.05, this.hitstop)), spR = (this.P.sp * Math.PI) / 180, lift = clamp((this.P.la + 10) / 50, 0, 1);
@@ -492,44 +604,98 @@ export class Match {
       for (let i = 0; i <= 8; i++) { const k = (u * i) / 8; lx.fillStyle = `rgba(255,255,255,${(0.1 + 0.07 * i).toFixed(2)})`; const r = Math.max(1, Math.round((2.4 - 1.2 * k) * K * (i === 8 ? 1 : 0.6))); lx.fillRect(R(x0 + dx * k) - r, R(y0 + dy * k) - r, 2 * r, 2 * r); }
     }
     // batter: frame 0 is the stance, the bat lies flat across the plate in frame 4 (u = 0.36), which is the moment of contact
-    const away = b.bats === 'L' ? 1 : -1, bx = this.batterDrawX() + (this.flinch > 0 ? away * (2 + (Math.floor(this.time * 30) % 2)) : 0), by = DU.PLATE_Y + 2, bn = frames('bat');
-    shadow(lx, R(bx), R(by), 20 * K); drawArt(lx, ba, 'bat', this.swingFrame(bn), R(bx), R(by), b.bats === 'L');
+    const away = b.bats === 'L' ? 1 : -1, bx = this.batterDrawX() + (this.flinch > 0 ? away * (2 + (Math.floor(this.time * 30) % 2)) : 0), by = DU.PLATE_Y + 2, bn = frames('bat'), bf = this.swingFrame(bn), lefty = b.bats === 'L';
+    shadow(lx, R(bx), R(by), 20 * K);
+    if (this.swingT != null && !this.bunting && bf >= 2 && bf <= 7) {      // the blur of the barrel coming through
+      lx.fillStyle = '#fff';
+      for (let f = Math.max(1, bf - 2); f <= bf; f++) { const a0 = artPoint('bat', f - 1, 'batTip', lefty), a1 = artPoint('bat', f, 'batTip', lefty), h0 = artPoint('bat', f - 1, 'batKnob', lefty), h1 = artPoint('bat', f, 'batKnob', lefty); if (!a0 || !a1) continue;
+        lx.globalAlpha = 0.1 + 0.1 * (f - bf + 2);
+        for (let k = 0; k <= 10; k++) { const u = k / 10, tx = a0[0] + (a1[0] - a0[0]) * u, ty = a0[1] + (a1[1] - a0[1]) * u, hx = h0[0] + (h1[0] - h0[0]) * u, hy = h0[1] + (h1[1] - h0[1]) * u; for (let m = 0.45; m <= 1; m += 0.11) lx.fillRect(Math.round(R(bx) + hx + (tx - hx) * m), Math.round(R(by) + hy + (ty - hy) * m), K, K); }
+      }
+      lx.globalAlpha = 1;
+    }
+    drawArt(lx, this.artOf(bSide, b), 'bat', bf, R(bx), R(by), lefty);
+    const bk = artPoint('bat', bf, 'back', lefty);       // his number, when his back comes round to us
+    if (bk && bk[2] > 0.5) { const c = g.teams[bSide].color, n3 = parseInt(c.slice(1), 16), lum = ((n3 >> 16) & 255) * 0.3 + ((n3 >> 8) & 255) * 0.59 + (n3 & 255) * 0.11; paintNumber(lx, this.numOf(bSide, b), R(bx) + bk[0], R(by) + bk[1] + 2, K, lum > 150 ? 'rgba(20,24,40,.85)' : 'rgba(255,255,255,.9)'); }
+    // the catcher, down behind the plate at the bottom of the picture, and his mitt
+    const ca = this.artOf(fSide, D.C), cy0 = DU.PLATE_Y + 46;
+    lx.fillStyle = 'rgba(0,0,0,.2)'; rect(DU.PLATE_X - 15, cy0 - 20, 30, 4);
+    drawArt(lx, ca, 'cat', 0, R(DU.PLATE_X), R(cy0));
+    { const gx = R(mx), gy = R(MITT_Y), sk = ['#e7b48c', '#cf9a6c', '#a87850', '#7a5236'][lookOf(D.C).skin];
+      // forearm from his left shoulder out to the mitt
+      const sx = R(DU.PLATE_X) - 10 * K, sy2 = R(cy0) - 30 * K; const nA = Math.max(4, Math.round(Math.hypot(gx - sx, gy - sy2) / 2)); lx.fillStyle = OUTLINE; for (let k = 0; k <= nA; k++) lx.fillRect(Math.round(sx + (gx - sx) * k / nA) - 3, Math.round(sy2 + (gy - sy2) * k / nA) - 3, 7, 7); lx.fillStyle = sk; for (let k = 0; k <= nA; k++) lx.fillRect(Math.round(sx + (gx - sx) * k / nA) - 2, Math.round(sy2 + (gy - sy2) * k / nA) - 2, 5, 5);
+      const mr = 4 * K, row = (dy, rad) => Math.round(Math.sqrt(Math.max(0, rad * rad - dy * dy)));
+      lx.fillStyle = OUTLINE; for (let dy = -mr - 1; dy <= mr + 1; dy++) { const h = row(dy, mr + 1.5); lx.fillRect(gx - h, gy + dy, 2 * h + 1, 1); }
+      lx.fillStyle = '#9a6632'; for (let dy = -mr; dy <= mr; dy++) { const h = row(dy, mr + 0.3); lx.fillRect(gx - h, gy + dy, 2 * h + 1, 1); }
+      lx.fillStyle = '#6e451f'; for (let dy = -2; dy <= 3; dy++) { const h = row(dy, mr * 0.55); lx.fillRect(gx - h, gy + dy, 2 * h + 1, 1); }       // the pocket
+      lx.fillStyle = '#b98248'; lx.fillRect(gx - mr + 2, gy - mr + 1, mr, 2);
+      if (caught && this.phase === 'call' && this.t < 0.5) pball(lx, gx, gy, 2 * K);
+    }
   }
   drawField(lx) {
-    const P = this.P, cx = Math.round(this.cam.x), cy = Math.round(this.cam.y), b = P.ball;
-    lx.drawImage(this.fbg, -cx, -cy);
+    const P = this.P, cx = Math.round(this.cam.x), cy = Math.round(this.cam.y), b = P.ball, over = this.phase === 'over';
+    lx.drawImage(this.fbg, -cx, -cy); this.drawCrowd(lx, this.fbg, -cx, -cy);
     const S = (x, y) => { const q = f2p(x, y); return [q[0] - cx, q[1] - cy]; };
-    const fa = this.art[1 - this.paHalf], ra = this.art[this.paHalf], rf = Math.floor(this.time * 12), ents = [];
+    const fSide = 1 - this.paHalf, rSide = this.paHalf, rf = Math.floor(this.time * 12), ents = [];
     const human = P.humanDefense && !this.settings.autoField;
     if (b.mode === 'hit' && !P.landed && P.path.air && !P.path.hr) { const e = P.path.posAt(P.path.landT), q = S(e.x, e.y), on = Math.floor(this.time * 8) % 2; lx.fillStyle = on ? '#ffe066' : '#ffffff'; const mx = Math.round(q[0]), my = Math.round(q[1]); lx.fillRect(mx - 4 * K, my, 3 * K, K); lx.fillRect(mx + 2 * K, my, 3 * K, K); lx.fillRect(mx, my - 3 * K, K, 2 * K); lx.fillRect(mx, my + 2 * K, K, 2 * K); }
     // pick a sheet from the way a body is moving (dx right, dy up the field)
     const pose = (o, x, y, moving) => { const dx = x - (o._lx ?? x), dy = y - (o._ly ?? y); o._lx = x; o._ly = y; if (moving && (Math.abs(dx) + Math.abs(dy) > 0.01)) { o._dx = dx; o._dy = dy; } const mx = o._dx || 0, my = o._dy || 0; if (!moving) return ['idle_f', 0, false]; if (Math.abs(mx) > Math.abs(my) * 0.9) return ['run_s', rf, mx < 0]; return [my > 0 ? 'run_b' : 'run_f', rf, false]; };
+    const hop = (i) => Math.abs(Math.sin(this.time * 8 + i * 1.7)) * 3 * K;
+    const ink = this.g.teams.map((t) => { const n3 = parseInt(t.color.slice(1), 16); return ((n3 >> 16) & 255) * 0.3 + ((n3 >> 8) & 255) * 0.59 + (n3 & 255) * 0.11 > 150 ? 'rgba(20,24,40,.8)' : 'rgba(255,255,255,.85)'; });
+    const backNo = (side, p, name, fr, x, y) => { if (!p || p.id == null || (name !== 'idle_b' && name !== 'run_b')) return; paintNumber(lx, this.numOf(side, p), Math.round(x) + (name === 'run_b' ? [0, 1, 0, 0, -1, 0][fr % 6] : 0), Math.round(y) - 22, 1, ink[side]); };
+    const THR = 0.42;
     for (const f of P.fielders) {
-      const q = S(f.x, f.y); let [name, fr, flip] = pose(f, f.x, f.y, f.moving);
+      const q = S(f.x, f.y), pre = f.pos === 'C' ? 'c_' : 'g_', art = this.artOf(fSide, f.p); let [name, fr, flip] = pose(f, f.x, f.y, f.moving && !over);
       if (name === 'idle_f') { if (b.y > f.y + 6) name = 'idle_b'; q[1] -= Math.floor(this.time * 1.5 + f.i * 0.37) % 2 ? 0 : 1; }   // he turns to watch the ball
       let lift = 0;
-      if (f.dive || f.down > P.t) { name = 'dive_s'; fr = 0; flip = (f.dive ? f.dive.dx : f.downDx) < 0 || ((f.dive ? f.dive.dx : f.downDx) === 0 && f.face < 0); }
+      if (over && this.party === fSide) { name = 'cheer_f'; fr = Math.floor(this.time * 5 + f.i) & 1; flip = false; lift = hop(f.i); }
+      else if (f.dive || f.down > P.t) { name = 'dive_s'; fr = 0; flip = (f.dive ? f.dive.dx : f.downDx) < 0 || ((f.dive ? f.dive.dx : f.downDx) === 0 && f.face < 0); }
       else if (f.jump > P.t) { name = 'jump_f'; fr = 0; flip = false; lift = Math.sin(Math.PI * clamp((P.t - f.jumpT0) / JUMP_T, 0, 1)) * 9 * K; }
-      else if (f.threwAt != null && P.t - f.threwAt < 0.32) { name = 'thr_s'; fr = Math.min(3, Math.floor(((P.t - f.threwAt) / 0.32) * 4)); flip = f.threwDx < 0; }
-      ents.push({ y: q[1], draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' ? 13 : 8) * K); drawArt(lx, fa, name, fr, q[0], q[1] - lift, flip); if (human && f.i === P.ctrl && P.outs < 3) { const ax = Math.round(q[0]), ay = Math.round(q[1]) - 27 * K; lx.fillStyle = OUTLINE; lx.fillRect(ax - 3 * K, ay - K, 7 * K, 4 * K); lx.fillStyle = '#ffe066'; lx.fillRect(ax - 2 * K, ay, 5 * K, K); lx.fillRect(ax - K, ay + K, 3 * K, K); lx.fillRect(ax, ay + 2 * K, K, K); } if (b.mode === 'held' && b.holder === f) pball(lx, q[0] + 5 * K, q[1] - 11 * K, K); } });
+      else if (f.threwAt != null && P.t - f.threwAt < THR) {     // the throw, seen from whichever side he let it go
+        const dx = f.threwDx || 0, dy = f.threwDy || 0; fr = Math.min(5, Math.floor(((P.t - f.threwAt) / THR) * 6));
+        if (Math.abs(dx) > Math.abs(dy) * 0.8) { name = 'thr_s'; flip = dx < 0; } else { name = dy > 0 ? 'thr_b' : 'thr_f'; flip = false; }
+      }
+      else if (f.pos === 'C' && name.startsWith('idle') && P.t < 0.5 && Math.hypot(f.x - f.at[0], f.y - f.at[1]) < 1) { name = 'crouch'; q[1] += 1; }
+      ents.push({ y: q[1], draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' ? 13 : 8) * K); drawArt(lx, art, pre + name, fr, q[0], q[1] - lift, flip); backNo(fSide, f.p, name, fr, q[0], q[1]); if (human && f.i === P.ctrl && P.outs < 3 && !over) { const ax = Math.round(q[0]), ay = Math.round(q[1]) - 27 * K; lx.fillStyle = OUTLINE; lx.fillRect(ax - 3 * K, ay - K, 7 * K, 4 * K); lx.fillStyle = '#ffe066'; lx.fillRect(ax - 2 * K, ay, 5 * K, K); lx.fillRect(ax - K, ay + K, 3 * K, K); lx.fillRect(ax, ay + 2 * K, K, K); } if (b.mode === 'held' && b.holder === f && name !== 'cheer_f') pball(lx, q[0] + 5 * K, q[1] - 11 * K, K); } });
     }
     for (const r of P.runners) {
-      if (r.scored || (r.out && P.t - r.out.t > 0.5)) continue;
-      const xy = runnerXY(r), q = S(xy[0], xy[1]), mv = r.dir !== 0 && P.t >= r.t0; let [name, fr, flip] = pose(r, xy[0], xy[1], mv);
-      // head first into the bag when there is going to be a play on him (never at first: he runs through it)
+      if (r.scored || (r.out && P.t - r.out.t > 0.5) || (this.trot && !over) || (over && this.mob)) continue;
+      const xy = runnerXY(r), q = S(xy[0], xy[1]), mv = r.dir !== 0 && P.t >= r.t0 && !over, art = this.artOf(rSide, r.p); let [name, fr, flip] = pose(r, xy[0], xy[1], mv);
+      // into the bag when there is going to be a play on him (never at first: he runs through it): the quick ones go head first
       const to = r.seg + 1, bb = BASES[Math.min(4, to)], near = b.mode === 'throw' ? b.th.base === to : b.mode === 'held' && Math.hypot(b.x - bb[0], b.y - bb[1]) < 45;
-      if (mv && r.dir > 0 && r.prog > 0.84 && to >= 2 && near) { name = 'dive_s'; fr = 0; flip = (r._dx || 0) < 0; if (!r._slid) { r._slid = true; this.fx.push({ kind: 'dust', t: 0, x: xy[0], y: xy[1], life: 0.5 }); } }
-      ents.push({ y: q[1] + 0.5, draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' ? 13 : 8) * K); drawArt(lx, ra, name, fr, q[0], q[1], flip); } });
+      if (mv && r.dir > 0 && r.prog > 0.84 && to >= 2 && near) { name = (r.p.spd ?? 5) >= 7 ? 'dive_s' : 'slide_s'; fr = 0; flip = (r._dx || 0) < 0; if (!r._slid) { r._slid = true; this.fx.push({ kind: 'dust', t: 0, x: xy[0], y: xy[1], life: 0.5 }); } else if (Math.random() < 0.3) this.fx.push({ kind: 'puff', t: 0, x: xy[0], y: xy[1], life: 0.35 }); }
+      ents.push({ y: q[1] + 0.5, draw: () => { shadow(lx, q[0], q[1], (name === 'dive_s' || name === 'slide_s' ? 13 : 8) * K); drawArt(lx, art, name, fr, q[0], q[1], flip); backNo(rSide, r.p, name, fr, q[0], q[1]); } });
     }
-    for (const f of this.fx) if (f.kind === 'dust') { const q = S(f.x, f.y), u = f.t / f.life, r = (2 + u * 7) * K; lx.fillStyle = `rgba(222,196,150,${(0.7 * (1 - u)).toFixed(2)})`; for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.4; lx.fillRect(Math.round(q[0] + Math.cos(a) * r) - K, Math.round(q[1] + Math.sin(a) * r * 0.5 - u * 3 * K) - K, 2 * K, 2 * K); } }
-    if (this.trot) for (const r of this.trot) {
-      if (r.home) continue; const sN = Math.min(3.999, r.from + (4 * this.t) / TROT), seg = Math.floor(sN), k = sN - seg, a0 = BASES[seg], a1 = BASES[Math.min(4, seg + 1)], x = a0[0] + (a1[0] - a0[0]) * k, y = a0[1] + (a1[1] - a0[1]) * k;
-      const q = S(x, y), [name, fr, flip] = pose(r, x, y, true), hop = Math.abs(Math.sin(this.time * 9)) * 1.5 * K;
-      ents.push({ y: q[1] + 0.5, draw: () => { shadow(lx, q[0], q[1], 8 * K); drawArt(lx, ra, name, fr, q[0], q[1] - hop, flip); } });
+    // the umpires: one behind the plate, one at each base. The nearest makes the call.
+    UMPS.forEach(([ux, uy, sheet, base], i) => { const q = S(ux, uy), sig = this.umpSig && this.umpSig.base === base && this.time - this.umpSig.t < 1.1 ? (this.umpSig.out ? 2 : 1) : 0; if (q[0] < -40 || q[0] > LW + 40 || q[1] < -20 || q[1] > LH + 80) return; ents.push({ y: q[1] - 0.5, draw: () => { shadow(lx, q[0], q[1], 9 * K); drawArt(lx, this.umpArt[i], sheet, sig, q[0], q[1]); } }); });
+    for (const f of this.fx) if (f.kind === 'dust' || f.kind === 'puff') { const q = S(f.x, f.y), u = f.t / f.life, small = f.kind === 'puff', r = (small ? 1 + u * 3.5 : 2 + u * 7) * K; lx.fillStyle = `rgba(222,196,150,${((small ? 0.5 : 0.7) * (1 - u)).toFixed(2)})`; for (let i = 0; i < (small ? 3 : 5); i++) { const a = i * 1.257 + 0.4 + (small ? f.x : 0); lx.fillRect(Math.round(q[0] + Math.cos(a) * r) - K, Math.round(q[1] + Math.sin(a) * r * 0.5 - u * 3 * K) - K, small ? K : 2 * K, small ? K : 2 * K); } }
+    if (this.trot) {
+      for (const r of this.trot) {
+        if (r.home) continue; const sN = Math.min(3.999, r.from + (4 * this.t) / TROT), seg = Math.floor(sN), k = sN - seg, a0 = BASES[seg], a1 = BASES[Math.min(4, seg + 1)], x = a0[0] + (a1[0] - a0[0]) * k, y = a0[1] + (a1[1] - a0[1]) * k;
+        const q = S(x, y), [name, fr, flip] = pose(r, x, y, true), hp = Math.abs(Math.sin(this.time * 9)) * 1.5 * K, art = this.artOf(rSide, r.p);
+        ents.push({ y: q[1] + 0.5, draw: () => { shadow(lx, q[0], q[1], 8 * K); drawArt(lx, art, name, Math.floor(this.time * 8), q[0], q[1] - hp, flip); } });
+      }
     }
+    if (this.mates && !(over && this.mob)) {      // his team-mates come out to meet him at the plate
+      this.mates.forEach((m, i) => { const u = clamp((this.time - this.matesT0 - 0.5 - i * 0.15) / 1.3, 0, 1); if (u <= 0) return; const d = DUGOUT[rSide], x = d[0] + (m.x - d[0]) * u, y = d[1] + (m.y - d[1]) * u, q = S(x, y), art = this.artOf(rSide, m.p);
+        ents.push({ y: q[1], draw: () => { shadow(lx, q[0], q[1], 8 * K); if (u < 1) drawArt(lx, art, 'run_s', rf, q[0], q[1], m.x < d[0]); else drawArt(lx, art, 'cheer_f', Math.floor(this.time * 5 + i) & 1, q[0], q[1] - hop(i)); } }); });
+    }
+    // a win at the last: the whole bench pours out and mobs him at the plate
+    if (over && this.mob) this.mob.men.forEach((m, i) => { const u = clamp((this.time - this.mob.t0 - m.wait) / m.run, 0, 1), d = DUGOUT[this.mob.side], e = 1 - (1 - u) * (1 - u), x = d[0] + (m.x - d[0]) * e, y = d[1] + (m.y - d[1]) * e, q = S(x, y), art = this.artOf(this.mob.side, m.p);
+      ents.push({ y: q[1], draw: () => { shadow(lx, q[0], q[1], 8 * K); if (u < 1) drawArt(lx, art, 'run_s', rf, q[0], q[1], m.x < d[0]); else drawArt(lx, art, 'cheer_f', Math.floor(this.time * 5 + i) & 1, q[0], q[1] - hop(i)); } }); });
     ents.sort((p, q) => p.y - q.y).forEach((e) => e.draw());
     for (const f of this.fx) if (f.kind === 'ring') { const q = S(f.x, f.y), u = f.t / f.life, r = Math.round((3 + u * 8) * K); lx.fillStyle = `rgba(255,255,255,${(0.85 * (1 - u)).toFixed(2)})`; const cx2 = Math.round(q[0]), cy2 = Math.round(q[1]) - 9 * K; for (let a = 0; a < 8; a++) lx.fillRect(cx2 + Math.round(Math.cos(a * 0.785) * r) - 1, cy2 + Math.round(Math.sin(a * 0.785) * r * 0.6) - 1, K, K); }
-    if (b.mode !== 'held' && this.btrail && !this.trot) this.btrail.forEach(([tx, ty, tz], i) => { if (i >= this.btrail.length - 1) return; const g2 = S(tx, ty); lx.fillStyle = `rgba(255,255,255,${(0.07 + 0.045 * i).toFixed(2)})`; lx.fillRect(Math.round(g2[0]) - K / 2, Math.round(g2[1] - 2 * K - tz * FS * 0.9) - K / 2, K, K); });
-    if (b.mode !== 'held' && !this.trot) { const g = S(b.x, b.y), zpx = b.z * FS * 0.9; lx.fillStyle = 'rgba(0,0,0,.35)'; lx.fillRect(Math.round(g[0]) - K, Math.round(g[1]), 3 * K, K); pball(lx, g[0], g[1] - 2 * K - zpx, (b.z > 40 ? 2 : 1) * K); }
+    for (const f of this.fx) if (f.kind === 'twinkle') { const q = S(f.x, f.y), u = f.t / f.life, yy = Math.round(q[1] - 2 * K - f.z * FS * 0.9 + u * 6), xx = Math.round(q[0] + f.dx); lx.fillStyle = `rgba(255,${220 - Math.round(u * 60)},${Math.round(120 * (1 - u))},${(1 - u).toFixed(2)})`; lx.fillRect(xx, yy, K, K); if (u < 0.4) { lx.fillRect(xx - K, yy, K * 3, 1); lx.fillRect(xx, yy - K, 1, K * 3); } }
+    const flying = b.mode !== 'held' && !this.trot && !over;
+    // the ball's wake: longer, fatter and warmer the harder it was hit
+    if (flying && this.btrail) { const hot = b.mode === 'hit' ? clamp(((this.contactQ ?? 0.5) - 0.35) / 0.5, 0, 1) : 0.15, n = this.btrail.length;
+      this.btrail.forEach(([tx, ty, tz], i) => { if (i >= n - 1) return; const g2 = S(tx, ty), u = i / n, sz = Math.max(1, Math.round(K * (0.5 + u * (0.6 + hot)))); lx.fillStyle = `rgba(255,${Math.round(255 - 60 * hot)},${Math.round(255 - 150 * hot)},${(0.06 + (0.05 + 0.05 * hot) * i).toFixed(2)})`; lx.fillRect(Math.round(g2[0] - sz / 2), Math.round(g2[1] - 2 * K - tz * FS * 0.9 - sz / 2), sz, sz); }); }
+    if (flying) {      // high up the ball is big and its shadow small and faint; the shadow grows and darkens as it comes down to meet it
+      const g = S(b.x, b.y), zpx = b.z * FS * 0.9, hi = clamp(b.z / 110, 0, 1), sw = Math.round((3.4 - 2.2 * hi) * K), r = Math.max(K, Math.round(K * (1 + Math.min(1.5, b.z / 55))));
+      lx.fillStyle = `rgba(0,0,0,${(0.42 - 0.26 * hi).toFixed(2)})`; lx.fillRect(Math.round(g[0] - sw / 2), Math.round(g[1]), sw, K); if (sw > 2 * K) lx.fillRect(Math.round(g[0] - sw / 2) + K, Math.round(g[1]) - 1, sw - 2 * K, K + 2);
+      pball(lx, g[0], g[1] - 2 * K - zpx, r, Math.floor(this.time * 16) & 1);
+    }
   }
 }
+const UMPS = [[0, -13, 'u_b', 4], [82, 66, 'u_f', 1], [22, 170, 'u_f', 2], [-82, 66, 'u_f', 3]];   // x, y, sheet, the base he watches

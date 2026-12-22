@@ -18,11 +18,16 @@ const res = await page.evaluate(async (N) => {
   const m = window.__dd.match, DU = window.__dd.DU, g = m.g, K = 2, BALL_H = 17;
   m.paused = true; m.settings.assist = false;
   // the bat on screen: for each frame, the opaque span (px from the anchor) in the rows the ball crosses at
-  const man = await (await fetch('art/manifest.json')).json(), M = man.bat;
-  const im = new Image(); await new Promise((r) => { im.onload = r; im.src = 'art/bat.png'; });
-  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const x = c.getContext('2d'); x.drawImage(im, 0, 0);
-  const span = [];
-  for (let f = 0; f < M.frames; f++) { const d = x.getImageData(f * M.w, 0, M.w, M.h).data; let lo = 1e9, hi = -1e9; for (let yy = M.ay - (BALL_H + 2) * K - 4; yy <= M.ay - (BALL_H + 2) * K + 4; yy++) for (let xx = 0; xx < M.w; xx++) if (d[(yy * M.w + xx) * 4 + 3] > 0) { lo = Math.min(lo, xx - M.ax); hi = Math.max(hi, xx - M.ax); } span.push([lo, hi]); }
+  const man = await (await fetch('art/manifest.json')).json(), M = man.sheets.bat;
+  // the batter is drawn in one of three builds: the bat must reach exactly as far in every one of them
+  const spans = {};
+  for (const build of ['reg', 'slim', 'stocky']) {
+    const im = new Image(); await new Promise((r) => { im.onload = r; im.src = 'art/' + build + '.png'; });
+    const c = document.createElement('canvas'); c.width = M.w * M.frames; c.height = M.h; const x = c.getContext('2d'); x.drawImage(im, -M.x, -M.y);
+    const sp = spans[build] = [];
+    for (let f = 0; f < M.frames; f++) { const d = x.getImageData(f * M.w, 0, M.w, M.h).data; let lo = 1e9, hi = -1e9; for (let yy = M.ay - (BALL_H + 2) * K - 4; yy <= M.ay - (BALL_H + 2) * K + 4; yy++) for (let xx = 0; xx < M.w; xx++) if (d[(yy * M.w + xx) * 4 + 3] > 0) { lo = Math.min(lo, xx - M.ax); hi = Math.max(hi, xx - M.ax); } sp.push([lo, hi]); }
+  }
+  const span = spans.reg, buildDiff = []; for (const build of ['slim', 'stocky']) for (let f = 0; f < M.frames; f++) if ((span[f][1] >= 16 || spans[build][f][1] >= 16) && spans[build][f][1] !== span[f][1]) buildDiff.push(build + ' frame ' + f + ': ' + spans[build][f][1] + ' vs ' + span[f][1]);
   const bad = [], tally = {}; let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const say = (k) => { tally[k] = (tally[k] || 0) + 1; };
   for (let i = 0; i < N; i++) {
@@ -67,6 +72,7 @@ const res = await page.evaluate(async (N) => {
     if (hbp && (g.bases[0] !== b || g.batIdx[g.half] !== before + 1)) bad.push({ why: 'hit batter did not take first', i });
     while (m.phase !== 'ready' && m.phase !== 'windup' && guard++ < 40000) m.update(0.05);
   }
+  for (const d of buildDiff) bad.push({ why: 'the bat reaches a different distance in another build', d });
   return { tally, bad: bad.slice(0, 25), nbad: bad.length, span };
 }, N);
 console.log('bat span by frame (px from anchor):', JSON.stringify(res.span));
