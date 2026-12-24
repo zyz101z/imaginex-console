@@ -25,7 +25,7 @@ export const metadata: Metadata = {
   title: "ImagineX — Free Browser Games, No Download",
   alternates: { canonical: "https://www.imaginex.games" },
   description:
-    `ImagineX is a free web gaming console with ${N} original games that play instantly in your browser: Gridiron GM football franchise sim, Last Bastion tower defense, Dugout Dynasty baseball, Tank Wars, Crazy Golf Kingdom 3D mini golf, Pig Merge Tycoon, Divided States, Freight Nation, Creature Cove, X-Bros and more. No download, no account.`,
+    `ImagineX is a free web gaming console with ${N} original games that play instantly in your browser: Gridiron GM football franchise sim, Last Bastion tower defense, Dugout Dynasty baseball, Crown of the Heartland fantasy RPG, Tank Wars, Crazy Golf Kingdom 3D mini golf, Pig Merge Tycoon, Divided States, Freight Nation, Creature Cove, X-Bros and more. No download, no account.`,
   openGraph: {
     type: "website",
     url: "https://www.imaginex.games",

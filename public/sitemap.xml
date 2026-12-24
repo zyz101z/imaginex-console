@@ -97,6 +97,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.imaginex.games/play/crown-of-the-heartland</loc>
+    <lastmod>2026-12-24</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://www.imaginex.games/history</loc>
     <lastmod>2026-12-19</lastmod>
     <changefreq>weekly</changefreq>

@@ -387,6 +387,37 @@ export const gameSeo: GameSeo[] = [
     ],
     keywords: ["free baseball game online", "retro baseball game browser", "8-bit baseball game", "arcade baseball no download", "baseball team building game", "pixel baseball game", "baseball game for kids"],
   },
+  {
+    id: "crown-of-the-heartland",
+    seoTitle: "Crown of the Heartland — Free Fantasy RPG and Kingdom Builder in Your Browser",
+    metaDescription:
+      "Play a free fantasy RPG in your browser: raid dungeons in turn-based fights, win over towns, build them up, hire companions and work your way to the crown. No download.",
+    tagline: "Raid the dark places. Mend the towns. Wear the crown.",
+    about: [
+      "Crown of the Heartland is a free browser RPG with a kingdom to build. You arrive with a rusty sword and twenty gold in a land with no ruler. Each week you take one big action: raid a dungeon, or spend the week in a town.",
+      "Dungeons are chains of rooms with a boss at the end. Fights are turn-based, and every enemy shows its next move and how hard it will hit, so you can block the big blow, stun the one winding up, or finish the wounded first. Elite enemies carry traits such as Plated, Vampiric or Volatile, each with its own answer, and every boss has a trick of its own.",
+      "Between raids you win towns over by solving their problems, then build them up with inns, smithies, markets and workshops. Towns pay tax, open trade routes and lend you companions, each with talents, a personal quest and partners they fight best beside. Hold enough towns, raise a city, and you can be crowned, just in time to defend the realm.",
+    ],
+    features: [
+      "Turn-based fights where every enemy shows its next move",
+      "23 dungeons across three regions, plus an endless one that goes as deep as you dare",
+      "Four hero classes, with talents, paths, skill ranks and six gear slots",
+      "Six companions who grow, hold grudges against bosses and fight better in pairs",
+      "Twelve towns to win over, buy, found or capture, each with buildings, problems and trade",
+      "Rival lords, seasons, and a final war shaped by the kingdom you built",
+      "A narrated, painted opening and a guide through your first raid and first town",
+      "Four difficulty levels, from Story to Brutal",
+      "Plays on phones and computers, and saves in your browser",
+    ],
+    howToPlay: [
+      "Pick a place on the map and press Raid. In a fight, read the red line under each enemy, choose a skill, then choose a target.",
+      "Take the Rest room before a boss if you are hurt. Win and the loot comes home with you.",
+      "Solve a town's problems and spend weeks there until it swears to you. Then open the town and build.",
+      "Hire companions at an Inn: harder dungeons expect a party of three.",
+      "The What next? box on the map always has a suggestion.",
+    ],
+    keywords: ["free rpg browser game", "kingdom builder game online", "turn-based rpg no download", "fantasy rpg browser", "dungeon crawler browser game", "town building rpg", "free fantasy game online"],
+  },
 ];
 
 export const gameSeoById = (id: string) => gameSeo.find((g) => g.id === id);

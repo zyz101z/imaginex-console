@@ -25,7 +25,7 @@ export const models: { name: string; from: string; note: string }[] = [
   { name: "Claude Opus 5", from: "July 2026", note: "Put Freight Nation on the shelf." },
   { name: "Claude Fable 5.1", from: "September 2026", note: "Crazy Golf Kingdom, plus updates to Gridiron GM and Tank Wars." },
   { name: "Claude Opus 5.5", from: "October 2026", note: "Console work and Gridiron GM updates." },
-  { name: "Claude Fable 5.2", from: "December 2026", note: "Last Bastion, Dugout Dynasty and this history page." },
+  { name: "Claude Fable 5.2", from: "December 2026", note: "Last Bastion, Dugout Dynasty, Crown of the Heartland and this history page." },
 ];
 
 export const history: HistoryEntry[] = [
@@ -101,4 +101,5 @@ export const history: HistoryEntry[] = [
   { date: "2026-12-19", kind: "platform", title: "The history page opens to everyone", note: "This page gets a link from the home page, and the home page now explains what ImagineX is, with every game and answers to common questions." },
   { date: "2026-12-19", kind: "update", game: "dugout-dynasty", title: "Trades, a draft and the passing years", note: "Swap players with other clubs, draft a youngster each winter, and watch your veterans age and retire. Plus injuries, season awards, a club record book, and wind, rain and night games." },
   { date: "2026-12-21", kind: "update", game: "dugout-dynasty", title: "A day at the ballpark", note: "Crowds that leap to their feet, slow-motion replays of home runs and great catches, and a card with a portrait for every batter. Players now come in different builds and skin tones with numbers on their backs, joined by a catcher in his gear and four umpires, and each league's park has its own landmark behind the outfield. Later the same day the swing, slides, dives and leaping catches were rebuilt from motion capture of real athletes." },
+  { date: "2026-12-24", kind: "launch", game: "crown-of-the-heartland", builtWith: "Claude Fable 5.2", title: "Crown of the Heartland", note: "A fantasy RPG with a kingdom to build: raid dungeons in turn-based fights where every enemy shows its next move, win towns over one by one, and climb from a rusty sword to the crown. Before launch it was played and reviewed by four rounds of AI game critics, and reworked after each." },
 ];

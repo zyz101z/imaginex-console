@@ -194,4 +194,17 @@ export const games: Game[] = [
     cartridgeLabelColor: "#ffcf4a",
     status: "available",
   },
+  {
+    id: "crown-of-the-heartland",
+    title: "Crown of the Heartland",
+    description:
+      "A fantasy RPG where you raid dungeons in turn-based fights and build a kingdom town by town. Read each enemy's next move, win over troubled towns, hire companions, and climb from a nobody with a rusty sword to the crown.",
+    genre: "RPG / Kingdom Builder",
+    cover: "/games/crown-of-the-heartland/cover.png",
+    url: "/games/crown-of-the-heartland/index.html",
+    color: "#ecc25a",
+    cartridgeColor: "#241a10",
+    cartridgeLabelColor: "#f6d77a",
+    status: "available",
+  },
 ];
