@@ -723,7 +723,7 @@ function GamePlayer({
         ref={(el) => { if (el) setTimeout(() => el.focus(), 100); }}
         src={game.url}
         className="w-full h-full border-0"
-        sandbox="allow-scripts allow-same-origin allow-popups allow-modals"
+        sandbox="allow-scripts allow-same-origin allow-popups allow-modals allow-forms allow-downloads"
         allow="autoplay; fullscreen"
         title={game.title}
         tabIndex={0}
