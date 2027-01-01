@@ -56,3 +56,9 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 **Fishing sounds (owner, 2027-01-01: rework all but the reel clicks).** `src/foley.mjs`: everything is water, rod, line or reel, plus a brass bell on the rod tip (bite, trophy) and a wooden thumb piano for good news, all in one scale. No buzzes or falling low thumps: the owner hears a vibrating phone or a punch. Loudness and echo in `MIX`. `audio.click()` is the liked reel click: do not change it. The line-stretch warning is a rising, singing hiss (`audio.strain`). `tools/sounds.html` numbers all 24 so the owner can answer by number; keep it in step with `main.mjs`.
 
 **Cover:** the owner's own painting since 2027-01-01 (`cover.png`); it replaced a render made with `tools/cover_*.mjs`.
+
+## Record boards (2027-01-01)
+- The site's Leaderboard page has a Stillwater tab: top 5 of each of the 16 fish, all time and this week (Monday, US Eastern), plus the top angler. Owner's choice: other players' fish are NOT shown in the game; the Fish book shows only your own biggest of each.
+- `src/records.mjs` sends each landed fish; unsent ones wait in `save.out`. Site side: `src/app/api/stillwater/route.ts`, `src/lib/stillwaterRecords.ts` (fish list + weight limits), `src/app/StillwaterRecords.tsx`, pictures in `fish/`.
+- New or resized fish: update the list in `stillwaterRecords.ts`; `node --experimental-strip-types test/records.test.mjs` fails if they differ.
+- Only the landed weight counts (fish grown in your own lake do not). Ties go to the earlier catch.

@@ -20,6 +20,7 @@ import {
 import { containsProfanity } from "@/lib/profanity";
 import { getArrival } from "@/lib/arrival";
 import HomeAbout, { homeJsonLd } from "./HomeAbout";
+import StillwaterRecords from "./StillwaterRecords";
 
 // --- Icons (inline SVGs) ---
 function IconHome({ className }: { className?: string }) {
@@ -648,6 +649,8 @@ function GamePlayer({
       if (e.origin !== window.location.origin) return;
       // a game's own quiet "More free games" link (e.g. Gridiron GM's menu) asks for the shelf
       if (e.data && e.data.type === "imaginex-nav" && e.data.to === "games") { onMoreGames(); return; }
+      // a game that keeps its own boards (Stillwater's fish records) has something waiting for a nickname
+      if (e.data && e.data.type === "imaginex-need-name" && e.data.gameId === game.id) { if (!getProfile()) setScoreWaiting(true); return; }
       if (e.data && e.data.type === "imaginex-score" && e.data.gameId === game.id) {
         const profile = getProfile();
         if (!profile) {
@@ -705,7 +708,7 @@ function GamePlayer({
       </div>
       {scoreWaiting && !askName && (
         <div className="absolute bottom-4 right-4 z-30 flex items-center gap-3 bg-gray-900/95 border border-[var(--accent)]/40 rounded-xl px-4 py-3 text-sm shadow-lg slide-up">
-          <span>🏆 Score saved. Add a nickname to put it on the leaderboard.</span>
+          <span>{game.id === "stillwater" ? "🏆 Nice catch! Add a nickname to put your biggest fish on the leaderboard." : "🏆 Score saved. Add a nickname to put it on the leaderboard."}</span>
           <button onClick={() => setAskName(true)} className="px-3 py-1.5 rounded-lg font-bold text-black bg-[var(--accent)] hover:brightness-110">Pick nickname</button>
           <button onClick={() => setScoreWaiting(false)} className="text-gray-400 hover:text-white px-1" aria-label="Dismiss">✕</button>
         </div>
@@ -767,6 +770,7 @@ function LeaderboardView() {
     let cancelled = false;
     setLoading(true);
     setProfile(getProfile());
+    if (activeTab === "stillwater") { setLoading(false); return; } // has its own boards
     getLeaderboard(activeTab).then((rows) => {
       if (!cancelled) {
         setEntries(rows);
@@ -788,7 +792,7 @@ function LeaderboardView() {
       </h2>
 
       {/* Game tabs */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex flex-wrap gap-2 mb-6">
         {games.filter((g) => g.status === "available").map((g) => (
           <button
             key={g.id}
@@ -800,7 +804,9 @@ function LeaderboardView() {
         ))}
       </div>
 
-      {loading ? (
+      {activeTab === "stillwater" ? (
+        <StillwaterRecords me={profile?.nickname} />
+      ) : loading ? (
         <div className="text-center py-20">
           <p className="text-gray-500 text-lg">Loading scores…</p>
         </div>

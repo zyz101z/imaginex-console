@@ -438,6 +438,7 @@ export const gameSeo: GameSeo[] = [
       "Your own lake to stock, build up and decorate, with visitors who pay to fish",
       "Rods, reels and lines to upgrade, and town buyers who pay extra for the fish they want",
       "Day and night, with fish that feed at different hours",
+      "Biggest-fish leaderboards for every kind, all time and this week",
       "Real nature sounds instead of music",
       "Made for computers and tablets, and saves in your browser",
     ],
