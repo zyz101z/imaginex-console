@@ -54,3 +54,5 @@ Testing note: run one browser page at a time when it matters; several heavy page
 Water (owner's call): soft laps with quiet between at Stillwater, rushing water at the river, no waves at the pond. The steady wave sound is kept for a future bigger lake: `audio.place('big')`.
 
 **Fishing sounds (owner, 2027-01-01: rework all but the reel clicks).** `src/foley.mjs`: everything is water, rod, line or reel, plus a brass bell on the rod tip (bite, trophy) and a wooden thumb piano for good news, all in one scale. No buzzes or falling low thumps: the owner hears a vibrating phone or a punch. Loudness and echo in `MIX`. `audio.click()` is the liked reel click: do not change it. The line-stretch warning is a rising, singing hiss (`audio.strain`). `tools/sounds.html` numbers all 24 so the owner can answer by number; keep it in step with `main.mjs`.
+
+**Cover:** the owner's own painting since 2027-01-01 (`cover.png`); it replaced a render made with `tools/cover_*.mjs`.
