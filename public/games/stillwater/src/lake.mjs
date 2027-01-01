@@ -1,0 +1,118 @@
+// The fish living in the lake: wandering, noticing a bait, nibbling, biting. Pure rules, no drawing.
+import { SPOTS, speciesAt, byId, inHours, makeFish } from './data.mjs';
+export const COUNT = 11, MIN_CAST = 5, MAX_CAST = 31;
+const TAU = Math.PI * 2;
+const turn = (a, b, m) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-m, Math.min(m, d)); };
+
+export class Lake {
+  constructor(rnd = Math.random, hour = 6.5, spot = 'lake') {
+    this.spot = SPOTS[spot]; this.zones = this.spot.zones; this.kinds = speciesAt(spot);
+    this.rnd = rnd; this.hour = hour; this.fish = []; this.events = []; this.bait = null; this.n = 0;
+    for (let i = 0; i < COUNT; i++) this.add(true);
+  }
+  say(type, extra) { this.events.push({ type, ...extra }); }
+  drain() { const e = this.events; this.events = []; return e; }
+  pickSpecies() {
+    const list = this.kinds.map(s => {
+      let w = s.rarity * (inHours(s.hours, this.hour) ? 1 : s.legend ? 0 : .18);
+      if (s.legend && this.fish.some(f => byId[f.data.sp].legend)) w = 0;
+      return [s, w * Math.pow(.6, this.fish.filter(f => f.data.sp === s.id).length)];
+    });
+    let n = this.rnd() * list.reduce((a, b) => a + b[1], 0);
+    for (const [s, w] of list) { n -= w; if (n <= 0) return s; }
+    return this.kinds[0];
+  }
+  add(seen = false, sp = null) {
+    const r = this.rnd; sp ||= this.pickSpecies();
+    const zone = sp.zones[Math.floor(r() * sp.zones.length)], z = this.zones[zone], a = r() * TAU, d = Math.sqrt(r()) * z.r;
+    const f = { id:++this.n, data:makeFish(sp, r), zone, x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d, head:r() * TAU,
+      v:.3, goal:null, state:'swim', t:0, show:seen ? 1 : 0, rise:4 + r() * 14, wary:0, looked:0 };
+    this.fish.push(f); return f;
+  }
+  remove(f) { const i = this.fish.indexOf(f); if (i >= 0) this.fish.splice(i, 1); if (this.bait?.by === f) this.bait.by = null; }
+  cast(x, z, kind) {
+    this.bait = { x, z, kind, by:null, move:0, t:0 };
+    let good = null;
+    for (const f of this.fish) {
+      const d = Math.hypot(f.x - x, f.z - z), L = f.data.len / 100;
+      if (d < .75 + L * .35) { this.flee(f); this.say('scared', { fish:f }); }
+      else if (d < 2.6 + L * .5) { f.looked = -1; good = f; } // landed right in front of it
+    }
+    if (good) { this.say('goodcast', { fish:good }); this.bait.good = good; }
+    return this.bait;
+  }
+  flee(f) {
+    f.state = 'flee'; f.t = 1.6; f.wary = 9; f.head = this.bait ? Math.atan2(f.z - this.bait.z, f.x - this.bait.x) : f.head + Math.PI;
+    if (this.bait?.by === f) this.bait.by = null; this.say('flee', { fish:f });
+  }
+  clear() { const b = this.bait; if (b?.by) { b.by.state = 'swim'; b.by.goal = null; } this.bait = null; }
+  twitch() { if (this.bait) { this.bait.move = 1; this.say('twitch'); } }
+  // the player pulls. Returns what happened.
+  strike() {
+    const f = this.bait?.by;
+    if (!f) return { type:'nothing' };
+    if (f.state === 'bite') { const q = 1 - (f.t0 - f.t) / f.t0; this.remove(f); return { type:'hooked', fish:f, quality:Math.max(0, Math.min(1, q * 1.25 - .05)) }; }
+    if (f.state === 'nibble') { this.flee(f); return { type:'early', fish:f }; }
+    return { type:'nothing' };
+  }
+  step(dt) {
+    const r = this.rnd, b = this.bait;
+    if (b && this.spot.flow) { // the current carries the bait, and whoever is busy with it
+      const [fx, fz] = this.spot.flow(b.x, b.z), busy = b.by && b.by.state !== 'come', k = dt * (busy ? .35 : 1);
+      b.x += fx * k; b.z += fz * k; if (busy || (b.by && Math.hypot(b.by.x - b.x, b.by.z - b.z) < 1.5)) { b.by.x += fx * k; b.by.z += fz * k; } // close in, the fish rides the same water, or it could never catch up
+    }
+    if (b?.good && !b.by && b.t > 4.5) { // it saw the bait and did not want it: say why
+      const f = b.good, sp = byId[f.data.sp]; b.good = null;
+      if (this.fish.includes(f) && f.state === 'swim' && !f.wary) { const why = sp.bait[b.kind] < .35 ? 'bait' : !inHours(sp.hours, this.hour) ? 'hours' : 'left'; b.refused = true; this.say('refuse', { fish:f, why }); }
+    }
+    if (b) { b.t += dt; b.move = Math.max(0, b.move - dt * .9); }
+    for (const f of [...this.fish]) {
+      const sp = byId[f.data.sp]; f.show = Math.min(1, f.show + dt * .4); f.wary = Math.max(0, f.wary - dt);
+      if ((f.rise -= dt) < 0) { f.rise = 9 + r() * 16; if (f.state === 'swim') this.say('rise', { fish:f }); }
+      if (f.state === 'swim') {
+        const z = this.zones[f.zone];
+        if (!f.goal || Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .8) { const a = r() * TAU, d = Math.sqrt(r()) * z.r; f.goal = { x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d }; f.pace = .25 + r() * .45; }
+        if (this.spot.flow && (f.rest = (f.rest ?? 0) - dt) > 0) { f.head = turn(f.head, Math.PI, 2 * dt); f.v *= 1 - Math.min(1, dt * 2); } // holding still, nose into the current
+        else { this.swim(f, f.goal.x, f.goal.z, f.pace, 1.3, dt); if (this.spot.flow && Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .9) f.rest = 4 + r() * 8; }
+        // does it notice the bait?
+        if (b && !b.by && !f.wary && b.t > .6) {
+          const love = sp.bait[b.kind], d = Math.hypot(b.x - f.x, b.z - f.z);
+          const lure = b.kind === 'minnow' ? .5 + 1.3 * b.move : 1 - .55 * b.move; // hunters want it moving, the rest want it still
+          const see = (3.4 + 2.2 * (b.kind === 'minnow' ? b.move : 0)) * (f.looked < 0 ? 1.35 : 1);
+          const hungry = inHours(sp.hours, this.hour) ? 1 : .45;
+          if (d < see && love > 0 && r() < love * lure * hungry * (f.looked < 0 ? 1.1 : .42) * dt) { b.by = f; f.state = 'come'; f.looked = 0; this.say('notice', { fish:f }); }
+        }
+      } else if (f.state === 'come') {
+        if (!b) { f.state = 'swim'; continue; }
+        const stop = f.data.len / 200 + .12, d = Math.hypot(b.x - f.x, b.z - f.z);
+        this.swim(f, b.x, b.z, d > 1.3 ? (sp.nibbles[1] ? .9 : 2.1) : .4, 3, dt, stop);
+        if (d < stop + .12) { f.state = 'look'; f.t = .5 + r() * 1.3; f.left = sp.nibbles[0] + Math.floor(r() * (sp.nibbles[1] - sp.nibbles[0] + 1)); }
+      } else if (f.state === 'look' || f.state === 'nibble') {
+        if (!b) { f.state = 'swim'; continue; }
+        const stop = f.data.len / 200 + .12, d = Math.hypot(b.x - f.x, b.z - f.z); // it stays with a bait that moves, and cannot bite one it is not beside
+        if (d > stop + 2) { f.state = 'come'; continue; }
+        if (d > stop + .2) this.swim(f, b.x, b.z, d > stop + .6 ? 2.6 : 1.1, 4, dt, stop); else f.v *= .9;
+        if ((f.t -= dt) > 0) continue; if (d > stop + .7) { f.t = .2; continue; }
+        if (f.left > 0) { f.left--; f.state = 'nibble'; f.t = .45 + r() * .95; this.say('nibble', { fish:f }); }
+        else { f.state = 'bite'; f.t = f.t0 = sp.window; this.say('bite', { fish:f }); }
+      } else if (f.state === 'bite') {
+        if ((f.t -= dt) <= 0) { this.say('missed', { fish:f }); this.flee(f); }
+      } else if (f.state === 'flee') {
+        f.v = 3.4; f.x += Math.cos(f.head) * f.v * dt; f.z = Math.min(-5, f.z + Math.sin(f.head) * f.v * dt);
+        if ((f.t -= dt) <= 0) { f.state = 'swim'; f.goal = null; }
+      }
+    }
+    if (this.fish.length < COUNT && r() < dt * .25) this.add();
+  }
+  swim(f, x, z, pace, rate, dt, stop = 0) {
+    const d = Math.hypot(x - f.x, z - f.z);
+    f.head = turn(f.head, Math.atan2(z - f.z, x - f.x), rate * dt);
+    f.v += ((d < stop ? 0 : pace) - f.v) * Math.min(1, dt * 3);
+    f.x += Math.cos(f.head) * f.v * dt; f.z += Math.sin(f.head) * f.v * dt;
+  }
+  // swap tired-hours fish for the ones that feed now, out at the edges, a little at a time
+  turnover() {
+    const off = this.fish.filter(f => f.state === 'swim' && !inHours(byId[f.data.sp].hours, this.hour));
+    if (off.length) { this.remove(off[Math.floor(this.rnd() * off.length)]); this.add(); }
+  }
+}

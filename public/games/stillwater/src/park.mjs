@@ -1,0 +1,82 @@
+// My lake: what the fish draw, who comes, what they pay, how the fish grow. Pure rules, no drawing.
+import { SPECIES, COLORS, byId, worth, makeFish, medal } from './data.mjs';
+export const UPGRADES = [
+  { id:'size',    name:'Bigger lake',   costs:[150, 700, 4500, 22000], now:l => `Room for ${ROOM[l]} fish`,             next:l => `Room for ${ROOM[l + 1]} fish` },
+  { id:'docks',   name:'Fishing docks', costs:[100, 500, 3500, 18000], now:l => `${SPOTS[l]} visitors at a time`,        next:l => `${SPOTS[l + 1]} visitors at a time` },
+  { id:'comfort', name:'Nice things',   costs:[120, 600, 4000, 20000], now:l => l ? `Visitors pay ${NICE[l]}% more` : 'Just grass so far', next:l => `${['Benches', 'Lanterns', 'A snack stand', 'A gazebo'][l]}: visitors pay ${NICE[l + 1]}% more` },
+  { id:'sign',    name:'Road sign',     costs:[80, 400, 3000, 15000],  now:l => l ? `Brings ${l} more visitor${l > 1 ? 's' : ''}` : 'Nobody knows about this place', next:l => `Brings ${l + 1} more visitor${l ? 's' : ''}` },
+];
+export const NICE = [0, 20, 40, 65, 95];
+export const ROOM = [6, 10, 15, 22, 30], SPOTS = [2, 3, 4, 6, 8];
+export const AWAY_HOURS = 4, AWAY_RATE = .12;
+export const newLake = () => ({ fish:[], up:{ size:0, docks:0, comfort:0, sign:0 }, earned:0, last:0, opened:false, built:{}, decor:[], ask:null, askT:4, asked:0 });
+export const room = l => ROOM[l.up.size];
+
+// How much the fish make people want to come. More of the same kind counts for less and less; every new kind lifts the whole lake.
+export function appeal(l) {
+  const seen = {}, kinds = new Set(); let a = 0, rare = 0;
+  for (const f of [...l.fish].sort((p, q) => q.value - p.value)) { const n = seen[f.sp] = (seen[f.sp] || 0) + 1; a += Math.pow(f.value, .85) * Math.pow(.84, n - 1); kinds.add(f.sp); if (f.color !== 'normal') rare++; }
+  return a * (1 + .07 * Math.max(0, kinds.size - 1) + .05 * rare);
+}
+export const visitors = l => l.fish.length ? Math.min(SPOTS[l.up.docks], 1 + l.up.sign + appeal(l) / 70) : 0;
+export const fee = l => (1.2 + .27 * Math.pow(appeal(l), .7)) * (1 + NICE[l.up.comfort] / 100 + charm(l.decor)) * BUILDS.reduce((a, b) => l.built?.[b.id] ? a * (1 + b.pays / 100) : a, 1); // dollars a minute from each visitor
+export const rate = l => l.fish.length ? visitors(l) * fee(l) : 0;
+export const cost = (l, id) => UPGRADES.find(u => u.id === id).costs[l.up[id]] ?? null;
+// what would it earn with something changed?
+export function lift(l, change) { const c = { ...l, up:{ ...l.up }, built:{ ...l.built }, decor:[...(l.decor || [])], fish:[...l.fish] }; change(c); return rate(c) - rate(l); }
+// the fish the lake would miss least (once f is in), so the only one of its kind is not the first to go
+export function weakest(l, f = null) { let best = null, top = -1; for (const w of l.fish) { const fish = l.fish.filter(x => x !== w); if (f) fish.push(f); const r = rate({ ...l, fish }); if (r > top + 1e-9 || (best && Math.abs(r - top) <= 1e-9 && w.value < best.value)) { best = w; top = r; } } return best; }
+export function gain(l, f) { const fish = [...l.fish]; if (fish.length >= room(l)) fish.splice(fish.indexOf(weakest(l, f)), 1); return rate({ ...l, fish:[...fish, f] }) - rate(l); }
+export function away(l, now) { if (!l.last || now <= l.last) return 0; const min = Math.min(AWAY_HOURS * 60, (now - l.last) / 60000); return min < 3 ? 0 : Math.floor(rate(l) * min * AWAY_RATE); }
+
+// ---- big things, bought once
+export const BUILDS = [
+  { id:'falls',  name:'Waterfall', cost:8000, pays:15, text:'Tumbles down the rocks at the back' },
+  { id:'island', name:'Island',    cost:14000, pays:20, text:'With a crooked old maple on it', size:2 },
+  { id:'bridge', name:'Footbridge', cost:22000, pays:25, text:'Out to the island', needs:'island' },
+  { id:'lodge',  name:'Lodge',     cost:45000, pays:40, text:'A log lodge where guests stay the night' },
+];
+export const buildBlock = (l, b) => l.built[b.id] ? 'Built' : b.needs && !l.built[b.needs] ? 'Needs the island first' : b.size && l.up.size < b.size ? 'Needs a bigger lake first' : '';
+// ---- small things you place yourself
+export const DECOR = [
+  { id:'flowers', name:'Flower bed', cost:40, pays:2 }, { id:'birdhouse', name:'Birdhouse', cost:90, pays:2.5 }, { id:'table', name:'Picnic table', cost:140, pays:3 }, { id:'maple', name:'Young maple', cost:220, pays:3.5 },
+  { id:'fire', name:'Campfire', cost:300, pays:4 }, { id:'boat', name:'Rowing boat', cost:450, pays:5, water:true }, { id:'heron', name:'Stone heron', cost:700, pays:6 }, { id:'well', name:'Wishing well', cost:1100, pays:8 },
+];
+export const DECOR_MAX = 40;
+// each kind adds its share; the second of a kind half of that, the third a quarter
+export const charm = list => { const n = {}; let a = 0; for (const d of list || []) { const q = DECOR.find(x => x.id === d.id); if (q) { a += q.pays / 100 * Math.pow(.5, n[d.id] || 0); n[d.id] = (n[d.id] || 0) + 1; } } return a; };
+// ---- growing and having young
+const GROW = 150; // minutes to cover about two thirds of what is left to grow
+export function grow(l, min) {
+  const news = [];
+  for (const f of l.fish) { const sp = byId[f.sp]; if (!sp || f.size === undefined) continue;
+    if (f.cap === undefined) f.cap = f.size + (1 - f.size) * (.3 + .4 * ((f.seed || 0) % 997) / 997);
+    const was = medal(f), len0 = f.len; f.size = +(f.size + (f.cap - f.size) * (1 - Math.exp(-min / GROW))).toFixed(5); f.len = +(sp.len[0] + (sp.len[2] - sp.len[0]) * f.size).toFixed(2); f.kg = +(f.kg * Math.pow(f.len / len0, 3)).toFixed(4); f.value = worth(sp, f.size, f.color);
+    if (medal(f) !== was && !sp.legend) news.push({ type:'grew', fish:f, medal:medal(f) }); }
+  return news;
+}
+export const pairs = l => { const n = {}; for (const f of l.fish) if (!byId[f.sp]?.legend) n[f.sp] = (n[f.sp] || 0) + 1; return Object.keys(n).filter(k => n[k] > 1); };
+export function breed(l, min, rnd = Math.random) {
+  const p = pairs(l); if (!p.length || l.fish.length >= room(l) || rnd() > 1 - Math.exp(-min / 28 * Math.sqrt(p.length))) return null;
+  const sp = byId[p[Math.floor(rnd() * p.length)]], all = l.fish.filter(f => f.sp === sp.id), a = all.splice(Math.floor(rnd() * all.length), 1)[0], b = all[Math.floor(rnd() * all.length)];
+  const f = makeFish(sp, rnd), size = .02 + .07 * rnd(), from = [a, b].find(q => q.color !== 'normal' && rnd() < .22); // a rare parent may pass its color on
+  f.color = from ? from.color : rnd() < 1 / 40 ? ['golden', 'pearl', 'midnight'][Math.floor(rnd() * 3)] : 'normal'; f.size = size; const len = sp.len[0] + (sp.len[2] - sp.len[0]) * size;
+  f.kg = +(f.kg * Math.pow(len / f.len, 3)).toFixed(4); f.len = +len.toFixed(2); f.cap = Math.min(1, .25 + .45 * Math.max(a.size, b.size) + .35 * rnd()); f.value = worth(sp, size, f.color); f.born = true; l.fish.push(f); return f;
+}
+// ---- guests who ask for something
+const WHO = ['Marta', 'Mr. Pell', 'Odessa', 'Big Tam', 'Juniper', 'Captain Rusk', 'Ines', 'Old Hobb', 'Priya', 'The twins', 'Dr. Lund', 'Wendell'];
+export function makeAsk(l, spots, rnd = Math.random) {
+  const who = WHO[Math.floor(rnd() * WHO.length)], r = rate(l), n = rnd(), kinds = new Set(l.fish.map(f => f.sp)).size, can = SPECIES.filter(s => !s.legend && spots.includes(s.at));
+  if (n < .16 && l.fish.length > 3) return { type:'color', who, pay:Math.round(350 + r * 5) };
+  if (n < .36 && kinds < can.length) { const k = Math.min(can.length, kinds + 1 + Math.floor(rnd() * 2)); return { type:'kinds', n:k, who, pay:Math.round(40 * k + r * 3) }; }
+  const sp = can[Math.floor(rnd() * can.length)], size = .22 + .5 * rnd() * rnd() + .08 * rnd(), len = sp.len[0] + (sp.len[2] - sp.len[0]) * size, lb = sp.kgMax * Math.pow(len / sp.len[2], 3) * 2.2046, kg = (lb < 3 ? Math.max(.1, Math.round(lb * 10) / 10) : Math.round(lb)) / 2.2046;
+  return { type:'big', sp:sp.id, kg, who, pay:Math.round(worth(sp, size, 'normal') * 2 + r * 2.5 + 20) };
+}
+export const answers = (l, a) => !!a && (a.type === 'color' ? l.fish.some(f => f.color !== 'normal') : a.type === 'kinds' ? new Set(l.fish.map(f => f.sp)).size >= a.n : l.fish.some(f => f.sp === a.sp && f.kg >= a.kg - .0005));
+export function closeAsk(l, paid) { const a = l.ask; l.ask = null; l.askT = paid ? 5 : 3; if (paid) l.asked++; return a && paid ? a.pay : 0; }
+// one stretch of time passing at the lake
+export function tick(l, min, spots, rnd = Math.random) {
+  const news = grow(l, min), y = breed(l, min, rnd); if (y) news.push({ type:'young', fish:y });
+  if (!l.ask && l.fish.length && (l.askT -= min) <= 0) { l.ask = makeAsk(l, spots, rnd); news.push({ type:'ask', ask:l.ask }); }
+  return news;
+}

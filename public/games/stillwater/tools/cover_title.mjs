@@ -1,0 +1,8 @@
+import { open } from './t.mjs'; import fs from 'fs'; const { c, done } = await open(); const p = await c.newPage(); await p.setViewportSize({ width:1024, height:1536 }); const src = 'data:image/png;base64,' + fs.readFileSync('art.png').toString('base64');
+await p.setContent(`<!doctype html><style>html,body{margin:0;width:1024px;height:1536px;overflow:hidden;background:#123}
+.art{position:absolute;inset:0 0 0 128px;background:url(${src}) center/cover}
+.shade{position:absolute;inset:0 0 0 128px;background:linear-gradient(#1b2350b0 0%,#1b235055 24%,#1b235000 38%,#0a2a3000 72%,#06201fd9 100%)}
+.stripe{position:absolute;inset:0 auto 0 0;width:128px;background:#e60012}.stripe span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);white-space:nowrap;font:italic 900 106px 'Arial Black',Arial,sans-serif;color:#fff;letter-spacing:-.01em}
+.title{position:absolute;top:118px;left:128px;right:0;text-align:center;font:700 172px/1 'Palatino Linotype','Book Antiqua',Palatino,Georgia,serif;color:#fff6e2;letter-spacing:-.005em;text-shadow:0 4px 0 #2b2a5a,0 0 34px #1a1c48cc,0 0 90px #1a1c48aa}
+.tag{position:absolute;bottom:78px;left:148px;right:20px;text-align:center;font:italic 44px/1.3 'Palatino Linotype',Palatino,Georgia,serif;color:#fff3da;text-shadow:0 2px 0 #04201f,0 0 20px #04201f}</style>
+<div class="art"></div><div class="shade"></div><div class="stripe"><span>Imagine-X</span></div><div class="title">Stillwater</div><div class="tag">Catch them. Keep them.<br>Build your own lake.</div>`); await p.waitForTimeout(500); await p.screenshot({ path:'cover.png' }); await done();

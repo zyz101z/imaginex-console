@@ -26,6 +26,7 @@ export const models: { name: string; from: string; note: string }[] = [
   { name: "Claude Fable 5.1", from: "September 2026", note: "Crazy Golf Kingdom, plus updates to Gridiron GM and Tank Wars." },
   { name: "Claude Opus 5.5", from: "October 2026", note: "Console work and Gridiron GM updates." },
   { name: "Claude Fable 5.2", from: "December 2026", note: "Last Bastion, Dugout Dynasty, Crown of the Heartland and this history page." },
+  { name: "Claude Opus 5.6", from: "December 2026", note: "Stillwater, and the later updates to Crown of the Heartland." },
 ];
 
 export const history: HistoryEntry[] = [
@@ -107,4 +108,7 @@ export const history: HistoryEntry[] = [
   { date: "2026-12-25", kind: "update", game: "crown-of-the-heartland", title: "A late game worth reaching", note: "Great works that change the rules of play, a Bottomless Deep where every floor has a twist and each new record earns a lasting boon, and renown: a reward earned only by hard things. Town troubles now have a second, rougher answer, bosses are shielded by the help they call, and the fight screen keeps the log and every enemy trick in one place." },
   { date: "2026-12-25", kind: "update", game: "crown-of-the-heartland", title: "The kingdom becomes a place", note: "Every town now has its own painting, and a second of the same spot grown rich. Your seat of power gets grander with your rank, and your hero's portrait ages into a veteran and then a monarch. Gold is harder to pile up, losing a dangerous raid has a real price, and the game can play a single careful move for you in any fight. Also fixed: a town steward could stop a week from ending when gold was low." },
   { date: "2026-12-26", kind: "update", game: "crown-of-the-heartland", title: "Faces, not forms", note: "Your hero now stands in a great hall with their gear around them, every companion has a painted scene of their own, and the rival lords glare down from banners until you break them. Buildings show how much gold they bring in, the game names the town closest to becoming a City, and the single careful move it can play for you now sees a heavy blow coming." },
+
+  // ---------- January 2027 ----------
+  { date: "2027-01-01", kind: "launch", game: "stillwater", builtWith: "Claude Opus 5.6", title: "Stillwater", note: "A calm 3D fishing game: cast to fish you can see, win the fight on the line, and build your own lake where visitors pay to fish. There is no music, just birds, frogs, crickets and water, and the sounds were tuned one by one by ear." },
 ];

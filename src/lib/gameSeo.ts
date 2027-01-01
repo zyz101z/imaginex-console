@@ -418,6 +418,38 @@ export const gameSeo: GameSeo[] = [
     ],
     keywords: ["free rpg browser game", "kingdom builder game online", "turn-based rpg no download", "fantasy rpg browser", "dungeon crawler browser game", "town building rpg", "free fantasy game online"],
   },
+  {
+    id: "stillwater",
+    seoTitle: "Stillwater: Free 3D Fishing Game in Your Browser, Build Your Own Lake",
+    metaDescription:
+      "Play a free, relaxing 3D fishing game in your browser. Cast to fish you can see, win the fight, then stock and build your own lake. No download.",
+    tagline: "Catch them. Keep them. Build your own lake.",
+    about: [
+      "Stillwater is a free 3D fishing game that runs in your browser. It starts on a wooden dock at a quiet mountain lake. You can see the fish as shadows under the water, so you choose the one you want, cast in front of it, and wait for the bobber to go under.",
+      "Landing a fish takes skill. Each one runs, dives, jumps and shakes its head in its own way, and you answer by reeling, letting go, or pulling against it before the line snaps. There are 16 kinds of fish across a lake and a river, rare colors to find, and a legend hiding in each water.",
+      "Then there is your own lake. Sell a catch to a buyer in town, or keep it and put it in your water, where fish grow and may have young. Visitors pay to fish there, and the money builds docks, a waterfall, an island, a footbridge and a lodge, plus decorations you place where you like.",
+      "There is no music, on purpose. You hear birds at dawn, frogs at dusk, crickets and owls at night, water on the shore, and the click of the reel.",
+    ],
+    features: [
+      "Fish you can see: pick a shadow and cast to it",
+      "Skill-based fights, with a guided lesson to teach you",
+      "16 kinds of fish, rare colors, trophies and two legends",
+      "A lake and a river, each with its own fish and baits",
+      "Your own lake to stock, build up and decorate, with visitors who pay to fish",
+      "Rods, reels and lines to upgrade, and town buyers who pay extra for the fish they want",
+      "Day and night, with fish that feed at different hours",
+      "Real nature sounds instead of music",
+      "Made for computers and tablets, and saves in your browser",
+    ],
+    howToPlay: [
+      "Press Fishing lesson for a short guided start, or Go fishing to start right away.",
+      "Point at the water, hold to set the distance, and let go to cast. Land the bait in front of a shadow.",
+      "Ignore the small nibbles. When the bobber goes under, click to strike.",
+      "In the fight, hold to reel while the fish rests, let go when it runs or jumps, and keep the line out of the red.",
+      "After a catch, sell it or put it in your own lake. Open My lake to build.",
+    ],
+    keywords: ["free fishing game online", "relaxing fishing game", "3d fishing game browser", "fishing game no download", "cozy fishing game", "build your own lake game", "fishing simulator free", "calm games online"],
+  },
 ];
 
 export const gameSeoById = (id: string) => gameSeo.find((g) => g.id === id);

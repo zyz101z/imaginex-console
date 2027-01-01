@@ -36,7 +36,7 @@ export const faq: { q: string; a: string }[] = [
   },
   {
     q: "What kinds of games are on ImagineX?",
-    a: "A mix: sports management sims, arcade baseball, strategy and tower defense, idle and merge tycoons, a platform fighter, racing, platformers and 3D mini golf. Some are quick arcade sessions and some are long games you build over weeks.",
+    a: "A mix: sports management sims, arcade baseball, strategy and tower defense, idle and merge tycoons, a platform fighter, racing, platformers, 3D mini golf and a calm 3D fishing game. Some are quick arcade sessions and some are long games you build over weeks.",
   },
   {
     q: "Who makes the games?",
@@ -78,7 +78,7 @@ export default function HomeAbout({ showGames = true }: { showGames?: boolean })
         </p>
         <p className="mt-3 leading-relaxed text-gray-400">
           Your progress saves in your browser, your best scores go up on shared leaderboards, and new games and big
-          updates land regularly. Run a football franchise, build a baseball club, defend a castle, merge pigs, conquer a map, sink a putt
+          updates land regularly. Run a football franchise, build a baseball club, defend a castle, merge pigs, conquer a map, catch a trophy fish, sink a putt
           on a 3D mini-golf course or settle it in a four-player brawl.
         </p>
 

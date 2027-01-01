@@ -1,0 +1,56 @@
+# Stillwater
+Calm first-person fishing with tense fights. Started 2027-01-01. **Not published, not in games.ts.** Owner's picks: relaxing world, real skill, good graphics, not arcade-like.
+
+**The plan:** (1) one lake and a catch that feels good: DONE. (2) Your own lake: each catch is sell it or stock it; visitors pay to fish, rarer and bigger fish bring more of them; they never remove your fish for good: DONE. (3) River, gear, tutorial, bigger lake: built, waiting for playtest. (4) more places (stream, swamp, ice, ocean, cave), 100+ fish, one legend per place.
+
+## How it plays
+- Cast: aim, hold, a ring runs out over the water and back, let go. In front of a fish = it notices; on top of it = it flees.
+- Bite: small dips are nibbles (striking then scares it), bobber under = strike. Faster strike = fish starts more tired.
+- Fight (`src/fight.mjs`, v2 after the owner said fights "could be more fun", 2027-01-01): every move has its own answer, and a right answer opens the fish up for a big pull ("Now!"; within .42 s = Perfect, which also mends the line). Run: let go and pull the other way until it turns. Dive: short pulls. Jump: let go in the air, pull as it lands. Rest: reel. Bass, carp, catfish, pike and the legend may run for a dead tree (`SNAGS`); pike, trout, bass and the legend may double back. Heaves do the tiring: `stam` is about how many it takes.
+- The ring beside the fish: pull on top, progress of your answer below, its strength under that. Words show for the first 8 landed fish.
+- Baits: worm, bread, minnow (tap to dart). Time of day decides what feeds. 7 fish plus Old Moonjaw (night). Rare colours golden, pearl, midnight (about 1 in 41 altogether).
+- Every catch is kept in the save (`catches`, last 400) with size, colour and seed.
+
+## Files
+`data` fish and odds, `lake` fish behaviour, `fight` rules (these three are pure and tested), `sky`, `water` (mirror + fish shapes drawn in the shader), `world` scenery, `fishmodel` bodies and painted skins, `rod`, `audio` (all synthesised), `main`. three.js 0.169 is in `vendor/`. `bait` small bait models photographed for the buttons. Everything is code-made: no Meshy, no image files.
+Save key `stillwater_save_v1`. `?q=high|mid|low` fixes picture quality (otherwise drops by itself when slow), `?touch` forces touch layout.
+
+## Tests
+`node test/fight.test.mjs 300` (pretend players of different skill), `node test/lake.test.mjs`. `test/bot.js`: paste into the page, `__bot()` plays with real mouse events. `window.__sw` exposes the game.
+Syntax: `node --input-type=module --check < file`.
+Look at it on the real graphics card: Windows Chrome headless with `--remote-debugging-port`, driven from WSL with playwright-core `connectOverCDP`.
+
+## Open
+Owner, first playtest: casting feels good, bite wait good, loves the fish shadows and water. Asked for better fights, background and bait icons: done, needs a second playtest. Sound not judged yet. No music. Not tested on a real phone or a weak computer.
+
+Testing note: run one browser page at a time when it matters; several heavy pages side by side can stall each other.
+
+## My lake (step 2, built 2027-01-01)
+- After each catch: sell it, or put it in your lake (full lake = swap with the least valuable, which is sold). `save.hand` holds the fish until the choice; if the page closes first it is sold on the next load.
+- Rules in `src/park.mjs` (pure, `test/park.test.mjs` plays hours of it): income = visitors x fee, both from `appeal` (value, falling for repeats of a kind, +7% per extra kind, +5% per rare color). Four improvements of four steps: lake size, docks, nice things, sign. Simulated play buys the first after about 9 minutes and the last just under 5 hours.
+- Income runs while you fish. Away from the game: 12% of the rate, at most 4 hours' worth.
+- `src/parkview.mjs`: own scene, built on the first visit. Ground, piers and props are rebuilt on each purchase; woods stay. Clear water (`clear` in water.mjs) so the real fish models show, drawn larger than life. Visitors walk in from the lane, and one of your fish swims to their bobber before each payout. Tap a fish to follow it.
+- Owner after the second playtest: fight challenge "pretty good", but it is confusing what to do and they are not sure they love the mechanic. Do NOT change it yet; they want to learn it more. A TUTORIAL is wanted eventually.
+
+## Step 3, built 2027-01-01 (owner: "Do all 3")
+**River.** `SPOTS` in `data.mjs` (zones, snags, baits, `flow`, legal water). Cutbank River costs $600 on the Map. The current moves the bait inside `Lake.step`; a fish within 1.5 m rides the same water, otherwise one chasing from upstream never catches up. Eight kinds: chub, brook, smallmouth, grayling, brown, walleye, salmon, legend Ironback (4 to 9 AM, worm). Fly bait replaces bread there. Scenery `river.mjs` (also exports `waterfall`, used at My Lake). `main.mjs` `travel(id)` builds a place on the first visit and moves sky, camera, rod and ring into its scene; `goSpot` is that plus the fade.
+**Gear.** `gear.mjs`: rod (reach, turns fish), reel (big pulls), line (fraying, strength), four steps each. It only changes numbers given to the fight; the fight rules are untouched. Check with `node test/fight.test.mjs 200 gear`: holding the button blindly still fails with the best gear.
+**Lake further.** `park.mjs`: `BUILDS` (falls, island, bridge needs island, lodge; +10% pay each), `DECOR` (+2% each, first 12; at most 40), `grow`, `breed`, guest requests (`ask`), all through `tick()` every 5 s of play. Away: growth at half speed and at most one young. Decorations store angle and distance from the shore, so they stay put when the lake grows. Selling one returns half.
+**Lesson.** `STEPS` and `teach*` in `main.mjs`. Seven steps, each waits for "Try it". It sets the fish's next move and keeps it from being lost; the fight itself is the normal one. Starts by itself for a new player; replay from the title or the Map. `test/bot.js` casts upstream at the river.
+**Bug hunt, same day.** A fresh validator agent reported 15 findings; all fixed and replayed (lesson freezing after 11 AM and having no way out mid-step, double click buying two levels, clicks on the hills placing things elsewhere, builds landing on decorations, graphics memory, quality dropping after tab switches, damaged saves, layouts). `settle()` in `parkview.mjs` moves decorations aside after a build. Lesson steps move on by themselves after 40 s. Not checked: sound by ear, real phone or tablet, Safari, Firefox, two tabs on one save.
+
+**Visitors (third playtest: "very low quality").** Now the six Millbrook characters, slimmed by `tools/slim_people.mjs` to 7,500 triangles with a second look each (`people/`, 4.1 MB, fetched after the game has started; without them the lake still works). `folk.mjs` poses them bone by bone: walking, or both hands on the rod. Tap a visitor to look closer. Special guests carry a golden rod. Owner says the lessons are good and helped a lot.
+
+**Devices (owner decided):** PC and tablets. A phone (touch, short side under 600 px) gets a note with "Play anyway" once. No more work on phone layouts.
+
+**First critic review (2027-01-01): 7/10 from all four.** See `docs/reviews/2027-01-01.md` for what was fixed and what waits on the owner (the lake's money, trophy fights).
+
+**Money, second pass (owner agreed 2027-01-01).** `market.mjs`: after the third catch a buyer turns up, wants 1 to 3 freshly caught fish of one kind, pays 4 or 5 times the price plus 1.5 minutes of lake income, stays 20 minutes of play, and another comes 2.5 minutes after. Fish already in the lake do not count. With a buyer waiting, the catch card marks neither button. `NICE` (Nice things), `BUILDS.pays` (multiplies all income) and `DECOR.pays` (halved for each repeat) set the rest. `test/park.test.mjs` plays nine hours; retune with it.
+
+**Visitors and pond sound (2027-01-01, owner's notes).** The Millbrook villagers looked dated, so visitors are now twelve people in modern clothes from Microsoft's Rocketbox library (MIT: keep `people/LICENSE.md` in the folder). `tools/people.mjs` converts them: 6,000 triangles, one picture each, 3.5 MB for all; its header says how to run it. Children hold the rod lower (`kid` in `folk.mjs`) and never keep the stall. At your own lake the lapping waves are off (`audio.place('pond')`): birds, crickets, a drip now and then, and a soft waterfall once it is built.
+
+**No music; nature instead (owner agreed 2027-01-01).** `src/nature.mjs`: thirteen calls made in code (a bullfrog and a dragonfly were removed: the owner heard a vibrating phone), each with a rate per minute for dawn, day, dusk and night and for lake, river and pond (`WHO`), loudness in `LOUD`, panned left to right, farther ones duller with an echo off the hills. Steady sounds: wind, leaves, crickets, river. Random splashes, drips and geese never play while a line is out or a fight is on; everything drops to under half in a fight. Sound pauses when the tab is hidden. On the big lake a jumping fish also makes a real ring. `tools/sounds.html` plays each sound by itself; `test/nature.test.mjs` checks the schedule. Nobody but the owner has heard it.
+
+Water (owner's call): soft laps with quiet between at Stillwater, rushing water at the river, no waves at the pond. The steady wave sound is kept for a future bigger lake: `audio.place('big')`.
+
+**Fishing sounds (owner, 2027-01-01: rework all but the reel clicks).** `src/foley.mjs`: everything is water, rod, line or reel, plus a brass bell on the rod tip (bite, trophy) and a wooden thumb piano for good news, all in one scale. No buzzes or falling low thumps: the owner hears a vibrating phone or a punch. Loudness and echo in `MIX`. `audio.click()` is the liked reel click: do not change it. The line-stretch warning is a rising, singing hiss (`audio.strain`). `tools/sounds.html` numbers all 24 so the owner can answer by number; keep it in step with `main.mjs`.

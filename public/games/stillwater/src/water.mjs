@@ -1,0 +1,82 @@
+// The lake surface: a real mirror of the scene, bent by waves, with depth, rings, fish shapes and sun glitter.
+import * as THREE from 'three';
+import { fbm, noise } from './util.mjs';
+export const FISH = 12, RINGS = 20;
+function waveTexture(n = 256) { // slope in r,g and height in b, tiling
+  const H = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) H[y * n + x] = fbm(x / n * 8, y / n * 8, 3, 8);
+  const d = new Uint8Array(n * n * 4), at = (x, y) => H[((y + n) % n) * n + (x + n) % n];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; d[i] = 128 + 900 * (at(x + 1, y) - at(x - 1, y)); d[i + 1] = 128 + 900 * (at(x, y + 1) - at(x, y - 1)); d[i + 2] = 255 * at(x, y); d[i + 3] = 255; }
+  const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
+}
+export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5, clear = 0, flow = 0, stones = [] } = {}) {
+  const n = 256, dep = new Uint8Array(n * n * 4);
+  const sound = heightAt => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = heightAt((x / (n - 1) - .5) * size, cz + (y / (n - 1) - .5) * size), i = (y * n + x) * 4; dep[i] = Math.max(0, Math.min(255, 128 - h * 20)); dep[i + 3] = 255; } }; sound(heightAt);
+  const depth = new THREE.DataTexture(dep, n, n); depth.magFilter = depth.minFilter = THREE.LinearFilter; depth.needsUpdate = true;
+  const rt = new THREE.WebGLRenderTarget(512, 512, { type:THREE.HalfFloatType, samples:0 });
+  const U = { refl:{ value:rt.texture }, M:{ value:new THREE.Matrix4() }, waves:{ value:waveTexture() }, depthT:{ value:depth }, time:{ value:0 }, size:{ value:size }, cz:{ value:cz },
+    sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
+    fish:{ value:[...Array(FISH)].map(() => new THREE.Vector4(0, 999, 0, 0)) }, fishA:{ value:[...Array(FISH)].map(() => new THREE.Vector4()) }, rings:{ value:[...Array(RINGS)].map(() => new THREE.Vector4(0, 0, -99, 0)) } };
+  const mat = new THREE.ShaderMaterial({ transparent:true, uniforms:U,
+    vertexShader:`uniform mat4 M; varying vec4 rp; varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; rp = M * p; gl_Position = projectionMatrix * viewMatrix * p; }`,
+    fragmentShader:`uniform sampler2D refl, waves, depthT; uniform float time, size, cz, fogD, wind, clear, flow; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
+      uniform vec4 fish[${FISH}]; uniform vec4 fishA[${FISH}]; uniform vec4 rings[${RINGS}]; varying vec4 rp; varying vec3 w;
+      vec3 W(vec2 p){ vec3 t = texture2D(waves, p).xyz; return vec3((t.xy - .502) * 2., t.z); }
+      void main(){
+        vec2 p = w.xz; float dist = length(w - cameraPosition);
+        vec2 wp = p; p.x -= flow*time; // the surface runs with the current
+        vec3 a = W(p*.021 + vec2(.006, .009)*time), b = W(p*.067 + vec2(-.013, .008)*time), c = W(p*.23 + vec2(.02, -.027)*time);
+        float gust = smoothstep(.35, .7, W(p*.006 + vec2(.004, .002)*time).z);
+        vec2 s = (a.xy*.035 + b.xy*.035*smoothstep(90., 10., dist) + c.xy*.02*smoothstep(28., 3., dist)) * (.3 + .9*gust) * wind;
+        vec3 rush = flow > 0. ? W(p*vec2(.045, .21)) * .55 + W(p*vec2(.13, .5) + 4.) * .45 : vec3(0.); p = wp;
+        float crest = 0.;
+        for (int i = 0; i < ${RINGS}; i++) { vec4 r = rings[i]; float age = time - r.z; if (age > 0. && age < 4.5) { vec2 v = p - r.xy; float d = length(v), e = d - age*1.15;
+          float k = sin(e*9.) * exp(-e*e*2.2) * exp(-age*.95) * r.w * smoothstep(0., .25, age + d); s += v/max(d, .05) * k * .5; crest += max(k, 0.); } }
+        vec3 N = normalize(vec3(-s.x, 1., -s.y)), V = normalize(cameraPosition - w);
+        float depth = (texture2D(depthT, vec2(p.x/size + .5, (p.y - cz)/size + .5)).r*255. - 128.) / 20.;
+        // fish seen from above, wobbling with the surface
+        float m = 0.; vec2 q = p + s*1.6; vec2 away = normalize(p - cameraPosition.xz); float fat = 1. - 1./(1. + dist*.07); // seen this low a fish would be a sliver, so it is drawn rounder with distance
+        for (int i = 0; i < ${FISH}; i++) { vec4 f = fish[i]; vec2 v = q - f.xy; v -= away*dot(v, away)*fat; if (f.w > 0. && dot(v, v) < f.w*f.w*1.3) {
+          float co = cos(f.z), si = sin(f.z); vec2 l = vec2(co*v.x + si*v.y, -si*v.x + co*v.y) / f.w; // nose at +x
+          l.y += sin(l.x*5. + fishA[i].y) * .06 * (.55 - l.x);
+          float t = (l.x + .5); float body = .135*sqrt(max(0., t*1.15 - .12))*sqrt(max(0., 1.02 - t))*2.; float tail = (t < .2) ? .13*(1. - t/.2)+.02 : 0.;
+          float dd = abs(l.y) - max(body, tail); m = max(m, fishA[i].x * (1. - smoothstep(-.02, .05, dd)) * step(-.52, l.x) * step(l.x, .52)); } }
+        float ndv = max(dot(N, V), 0.); float F = .025 + .9 * pow(1. - ndv, 4.2); F = min(F, .74) * mix(.72, 1., smoothstep(8., 40., dist));
+        vec2 uv = rp.xy/rp.w; vec3 R = texture2D(refl, clamp(uv + s*vec2(.55, .9) * (1. + 2./max(1., dist*.1)), .002, .998)).rgb;
+        float dd = 1. - exp(-max(depth, 0.)*.62); vec3 body = mix(shal, deep, dd);
+        float lam = .55 + .45*max(dot(N, sun), 0.); body *= lam;
+        body = mix(body, deep*.1, m*.95); F *= 1. - .72*m;
+        vec3 col = mix(body, R, F);
+        vec3 H = normalize(sun + V); vec3 Ns = normalize(vec3(-s.x*2.2 - c.x*.1, 1., -s.y*2.2 - c.y*.1));
+        float sp = pow(max(dot(Ns, H), 0.), 420.); col += sunC * sp * 1.3; col += sunC * pow(max(dot(N, H), 0.), 60.) * .025;
+        col += hor * crest * .12;
+        if (flow > 0.) { // white water: in the shallows, and trailing off every boulder
+          float foam = smoothstep(1.25, .35, depth) * smoothstep(.5, .66, rush.z) * .75;
+          for (int i = 0; i < 8; i++) { vec3 o = stones[i]; if (o.z > 0.) { vec2 v = (p - o.xy)/o.z; float ring = exp(-pow(length(v) - 1.05, 2.)*14.); float tail = smoothstep(.4, 1.2, v.x) * smoothstep(7., 1., v.x) * exp(-pow(abs(v.y) - .55 - v.x*.09, 2.)*9.); foam = max(foam, max(ring*.8, tail) * smoothstep(.38, .62, rush.z)); } }
+          col = mix(col, hor*.8 + sunC*.1 + .05, clamp(foam, 0., .85)); }
+        float edge = smoothstep(.34, .0, depth + (c.z - .5)*.35 + .05*sin(time*.8 + a.z*9.)); col = mix(col, hor*.95 + .04, edge*.4);
+        float al = mix(mix(.42, 1., smoothstep(0., 2.3, depth)), mix(.08, .36, smoothstep(0., 2.4, depth)), clear); al = max(al, F); al = max(al, m);
+        float fog = 1. - exp(-fogD*fogD*dist*dist); col = mix(col, hor, fog);
+        gl_FragColor = vec4(col, al);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size, 1, 1).rotateX(-Math.PI / 2), mat); mesh.position.set(0, 0, cz); mesh.renderOrder = 1; scene.add(mesh);
+  // the mirror picture
+  const vc = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), cp = new THREE.Vector4(), q = new THREE.Vector4(), pos = new THREE.Vector3(), tgt = new THREE.Vector3(), up = new THREE.Vector3(), rot = new THREE.Matrix4();
+  let ri = 0;
+  const api = { mesh, U, rt, res, resound(f) { sound(f); depth.needsUpdate = true; },
+    resize(w, h) { rt.setSize(Math.max(64, Math.floor(w * api.res)), Math.max(64, Math.floor(h * api.res))); },
+    ring(x, z, amp = 1) { U.rings.value[ri].set(x, z, U.time.value, amp); ri = (ri + 1) % RINGS; },
+    mirror(renderer, cam) {
+      pos.setFromMatrixPosition(cam.matrixWorld); rot.extractRotation(cam.matrixWorld);
+      tgt.set(0, 0, -1).applyMatrix4(rot).add(pos); up.set(0, 1, 0).applyMatrix4(rot);
+      vc.position.set(pos.x, -pos.y, pos.z); vc.up.set(up.x, -up.y, up.z); vc.lookAt(tgt.x, -tgt.y, tgt.z); vc.near = cam.near; vc.far = cam.far; vc.updateMatrixWorld(); vc.projectionMatrix.copy(cam.projectionMatrix);
+      U.M.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(vc.projectionMatrix).multiply(vc.matrixWorldInverse);
+      plane.set(new THREE.Vector3(0, 1, 0), .03).applyMatrix4(vc.matrixWorldInverse); cp.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+      const e = vc.projectionMatrix.elements; q.set((Math.sign(cp.x) + e[8]) / e[0], (Math.sign(cp.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]); cp.multiplyScalar(2 / cp.dot(q));
+      e[2] = cp.x; e[6] = cp.y; e[10] = cp.z + 1; e[14] = cp.w;
+      mesh.visible = false; const sh = renderer.shadowMap.needsUpdate; renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, vc); renderer.setRenderTarget(null); renderer.shadowMap.needsUpdate = sh; mesh.visible = true;
+    } };
+  return api;
+}

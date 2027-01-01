@@ -207,4 +207,17 @@ export const games: Game[] = [
     cartridgeLabelColor: "#f6d77a",
     status: "available",
   },
+  {
+    id: "stillwater",
+    title: "Stillwater",
+    description:
+      "A calm 3D fishing game with real fights on the line. Spot a shadow, cast in front of it, and bring it in by skill. Sell your catch to buyers in town, or keep the best ones and build your own lake, where visitors pay to fish.",
+    genre: "Fishing / Lake Builder",
+    cover: "/games/stillwater/cover.png",
+    url: "/games/stillwater/index.html",
+    color: "#f4b04a",
+    cartridgeColor: "#0f2b2a",
+    cartridgeLabelColor: "#f4d9a0",
+    status: "available",
+  },
 ];
