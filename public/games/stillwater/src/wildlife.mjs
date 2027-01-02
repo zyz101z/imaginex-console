@@ -5,11 +5,11 @@ import { JETTY } from './voyage.mjs';
 const TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // when: dawn, day, dusk, night. shy: how close the boat may come (metres)
 export const ANIMALS = [
-  { id:'deer', name:'White-tailed deer', place:'shore', when:[44, 22, 44, 5], shy:13, pace:.95, run:7.5, hint:'Something is moving on the shore', seen:'A deer has come down to drink', note:'Comes to the water early and late. Go slowly and it will stay' },
+  { id:'deer', name:'Red deer', place:'shore', when:[44, 22, 44, 5], shy:13, pace:.95, run:7.5, hint:'Something is moving on the shore', seen:'A deer has come down to drink', note:'Comes to the water early and late. Go slowly and it will stay' },
   { id:'beaver', name:'Beaver', place:'water', when:[20, 6, 26, 26], shy:10, pace:1.15, run:0, hint:'Something is swimming', seen:'A beaver, taking a branch home', note:'Slaps its tail on the water when you come too close' },
   { id:'otter', name:'River otters', place:'water', when:[16, 16, 14, 8], shy:6, pace:1.7, run:0, hint:'Something is playing in the water', seen:'Otters! They look as curious as you are', note:'Always in company, and never in a hurry' },
   { id:'eagle', name:'Bald eagle', place:'sky', when:[14, 22, 12, 0], shy:0, pace:9, run:0, hint:'A big bird is circling', seen:'A bald eagle, hunting for its dinner', note:'Circles high, then comes down for a fish of its own' },
-  { id:'bear', name:'Black bear', place:'shore', when:[9, 7, 10, 2], shy:16, pace:.9, run:6, hint:'Something big is moving on the shore', seen:'A black bear is fishing too', note:'Sometimes brings a cub. Stay in the boat' },
+  { id:'bear', name:'Grizzly bear', place:'shore', when:[9, 7, 10, 2], shy:16, pace:.9, run:6, hint:'Something big is moving on the shore', seen:'A grizzly bear is fishing too', note:'Sometimes brings a cub. Stay in the boat' },
   { id:'moose', name:'Moose', place:'bay', when:[30, 16, 28, 6], shy:12, pace:.8, run:3.2, hint:'Something very big is standing in the reeds', seen:'A moose, up to its knees in Reed Bay', note:'Only in Reed Bay, where the water plants are' },
   { id:'stag', name:'The white stag', place:'shore', when:[1, 0, .4, .8], shy:15, pace:.8, run:8, hint:'Something pale is standing by the water', seen:'The white stag. Hardly anyone has ever seen it', note:'Only in the half dark, and more often in fog' },
 ];
