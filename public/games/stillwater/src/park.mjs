@@ -89,7 +89,7 @@ export function breed(l, min, rnd = Math.random) {
   f.kg = +(f.kg * Math.pow(len / f.len, 3)).toFixed(4); f.len = +len.toFixed(2); f.cap = Math.min(1, .25 + .45 * Math.max(a.size, b.size) + .35 * rnd()); f.value = worth(sp, size, f.color); f.born = true; l.fish.push(f); enroll(l); a.kids++; b.kids++; return f;
 }
 // ---- guests who ask for something
-const WHO = ['Marta', 'Mr. Pell', 'Odessa', 'Big Tam', 'Juniper', 'Captain Rusk', 'Ines', 'Old Hobb', 'Priya', 'The twins', 'Dr. Lund', 'Wendell'];
+export const WHO = ['Marta', 'Mr. Pell', 'Odessa', 'Big Tam', 'Juniper', 'Captain Rusk', 'Ines', 'Old Hobb', 'Priya', 'The twins', 'Dr. Lund', 'Wendell'];
 export function makeAsk(l, spots, rnd = Math.random) {
   const who = WHO[Math.floor(rnd() * WHO.length)], r = rate(l), n = rnd(), kinds = new Set(l.fish.map(f => f.sp)).size, can = SPECIES.filter(s => !s.legend && spots.includes(s.at));
   if (rnd() < .4) { const of = l.fish.reduce((a, f) => (a[f.sp] = (a[f.sp] || 0) + 1, a), {}), two = Object.keys(of).filter(k => of[k] === 2 && !byId[k].legend), new1 = DECOR.filter(d => !l.decor.some(x => x.id === d.id) && d.cost <= Math.max(150, r * 8)), list = [];

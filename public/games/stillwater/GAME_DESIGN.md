@@ -93,3 +93,11 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - **Failed start.** Plain script in `index.html` (`#oops`): no 3D, a file that did not load, or over 25 s. `main.mjs` calls `__ready()` once the first picture is drawn; later errors never cover the game.
 - **Play page.** `shots/*.webp` (1600x900), listed in `src/lib/gameShots.ts`. Retake them when the look changes.
 - Turned down: frenzies, tournaments, celebrity anglers, more colors per fish, wind on casts. Weather (light rain, fog) is a good later job.
+
+## The Stillwater Gazette (2027-01-01, owner's idea: show the lake gaining popularity)
+- Rules in `src/gazette.mjs` (pure, `test/gazette.test.mjs`), page `#paper` in `main.mjs` (`paper()` prints, `openPaper()` shows). Saved in `save.news`; best title in `save.lake.fame`.
+- **Popularity** counts only what is in and around the lake (kinds, size, rare colors, legends, upgrades, builds, decorations, trophies, wishes granted), so time away never lowers it. Selling can. A title is never lost.
+- **Titles:** Quiet Pond 0, Local Secret 90 ($150), Town Favorite 240 ($500), Talk of the Valley 480 ($1,500), Famous Lake 780 ($5,000). Each puts its name on the sign, strings a banner, and prints an extra.
+- **One issue a real day**, first one when the lake has a fish. Only real news, biggest first (`w`), one story per kind of fish; no news is "A Quiet Day on the Water". Letters name one thing that would help now. Twelve issues and 14 days of the chart are kept.
+- Next idea, not built: more people strolling the path as titles rise.
+- **Bug check (2027-01-01, before publishing):** births while away are told first; the depth gauge hides at My lake; no new buyer while a fish is on the card; income is worked out again every 5 s; decoration buttons stay off at the limit of 40; the camera leaves the trophy board however it is closed; a legend is "real" only once in the paper; a double click no longer sends a visitor away; a new title waits while a decoration is being placed.
