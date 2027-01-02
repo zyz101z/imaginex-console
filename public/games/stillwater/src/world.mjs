@@ -54,14 +54,15 @@ function ground(scene) {
   const gm = new THREE.MeshStandardMaterial({ vertexColors:true, map:det, roughness:1 }); gm.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', '#include <fog_fragment>\n gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, .6*smoothstep(62., 115., vFogDepth)*(1. - smoothstep(.06, .2, dot(fogColor, vec3(.33)))));'); }; /* far hills take the haze the far trees have, or they show through as black holes at night */ const m = new THREE.Mesh(g, gm); m.receiveShadow = true; scene.add(m);
 }
 export const blade = (w, h, bend) => { const g = new THREE.PlaneGeometry(w, h, 1, 2); g.translate(0, h / 2, 0); const p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const k = p.getY(i) / h; p.setX(i, p.getX(i) * (1 - k * .85)); p.setZ(i, k * k * bend); n.setXYZ(i, 0, 1, .35); } return g; };
-export function mountains(scene) {
+export function mountains(scene, winter = false) {
   const A = 420, R = 60, pos = [], col = [], idx = [], c = new THREE.Color(), lowC = new THREE.Color('#33493a'), mid = new THREE.Color('#6b6f78'), snow = new THREE.Color('#f4f7ff');
+  if (winter) { lowC.set('#8496a4'); mid.set('#77818d'); }
   const ridge = (x, z) => { let s = 0, a = .55, f = .0042; for (let i = 0; i < 6; i++) { const n = 1 - Math.abs(noise(x * f + i * 17, z * f + i * 9) * 2 - 1); s += a * n * n; a *= .5; f *= 2.07; } return s; };
   for (let j = 0; j <= R; j++) for (let i = 0; i <= A; i++) { const a = i / A * Math.PI * 2, r = 165 + j / R * 640, x = Math.cos(a) * r, z = Math.sin(a) * r - 31, e = Math.sin(Math.PI * clamp(j / R * 1.05)) ** 1.1;
     const front = .55 + .45 * smooth(.35, -1, Math.sin(a)); pos.push(x, 6 + e * front * 235 * (ridge(x, z) - .12) - 14 * smooth(5, 0, j), z); }
   for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  for (let i = 0; i < pos.length / 3; i++) { const y = pos[i * 3 + 1], ny = g.attributes.normal.getY(i), n = noise(pos[i * 3] * .03, pos[i * 3 + 2] * .03); c.copy(lowC).lerp(mid, smooth(28, 66, y + n * 30)).lerp(snow, smooth(66, 104, y + n * 36) * smooth(.34, .62, ny)); c.multiplyScalar(.85 + .3 * n); col.push(c.r, c.g, c.b); }
+  for (let i = 0; i < pos.length / 3; i++) { const y = pos[i * 3 + 1], ny = g.attributes.normal.getY(i), n = noise(pos[i * 3] * .03, pos[i * 3 + 2] * .03); c.copy(lowC).lerp(mid, smooth(28, 66, y + n * 30)).lerp(snow, smooth(winter ? 20 : 66, winter ? 60 : 104, y + n * 36) * smooth(.34, .62, ny)); c.multiplyScalar(.85 + .3 * n); col.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, side:THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.wxFog = FOG; s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'float mf = .36 + .42*exp(-vHigh*.02); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(mf, 1., wxFog*(1. - .12*smoothstep(60., 200., vHigh))));').replace('void main() {', `uniform float wxFog; varying float vHigh; varying vec3 vAt; 
     float mh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); } float mn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y); }
@@ -113,9 +114,10 @@ function trees(scene, q, renderer) {
 // one tree of its own, for a garden or an island
 const soloM = once(() => sway(new THREE.MeshStandardMaterial({ map:leafTex(), vertexColors:true, alphaTest:.4, side:THREE.DoubleSide, roughness:.8 }), '.02', 'position.y', .9)), soloG = once(() => leafyGeo(rng(6), 9, 13));
 export function oneTree(h, color) { const g = new THREE.Group(), m = soloM().clone(); m.onBeforeCompile = soloM().onBeforeCompile; m.color.set(color); const a = new THREE.Mesh(soloG(), m), t = new THREE.Mesh(new THREE.CylinderGeometry(.01, .026, .7, 8).translate(0, .34, 0), new THREE.MeshStandardMaterial({ color:'#6b5138', roughness:1 })); a.castShadow = a.receiveShadow = t.castShadow = true; g.add(a, t); g.scale.setScalar(h); return g; }
-export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, heightAt, dull = false }) { // dull: no glare on the distant firs when you look toward the sun
+export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, heightAt, dull = false, snow = false }) { // dull: no glare on the distant firs when you look toward the sun
   const ft = firTex(), c = new THREE.Color();
   const fm = sway(new THREE.MeshStandardMaterial({ map:ft, vertexColors:true, alphaTest:.24, side:THREE.DoubleSide, roughness:.95 }), '.012'), hi = q > .7;
+  const snowy = (m, lo, hi, key) => { if (!snow) return m; const was = m.onBeforeCompile; m.onBeforeCompile = s => { was(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `{ float sl = dot(diffuseColor.rgb, vec3(.3, .6, .1)); diffuseColor.rgb = mix(diffuseColor.rgb*.8, vec3(.56, .63, .7), smoothstep(${lo}, ${hi}, sl)); }\n#include <alphatest_fragment>`); }; m.customProgramCacheKey = () => 'snow' + key; return m; }; snowy(fm, '.05', '.16', 'fir'); // the needles that catch the light carry the snow
   const shapes = [firGeo(rng(2), hi ? 17 : 10, hi ? 9 : 6, 1.5, .25), firGeo(rng(5), hi ? 18 : 10, hi ? 8 : 6, 1.12, .2), firGeo(rng(9), hi ? 13 : 9, hi ? 9 : 6, 1.62, .45)], trunkG = new THREE.CylinderGeometry(.005, .019, 1, 7).translate(0, .5, 0), trunkM = new THREE.MeshStandardMaterial({ color:'#57432f', roughness:1 });
   const fir = { geometry:shapes[0] };
   shapes.forEach((geo, k) => { const list = firs.filter((_, i) => i % 3 === k), m = new THREE.InstancedMesh(geo, fm, list.length), t = new THREE.InstancedMesh(trunkG, trunkM, list.length); m.castShadow = m.receiveShadow = t.castShadow = true;
@@ -130,7 +132,7 @@ export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, he
   const pt = photo(renderer, fir.geometry, ft);
   const up = () => new THREE.Vector3(0, 1, .2).normalize(), pg = merge([0, 1].map(i => card(.9, 1.04, g => { g.translate(0, .5, 0); g.rotateY(i * Math.PI / 2); }, up)));
   const ffm = dull ? new THREE.MeshLambertMaterial({ map:pt, alphaTest:.3, side:THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map:pt, alphaTest:.3, side:THREE.DoubleSide, roughness:1 }); ffm.onBeforeCompile = s => { s.fragmentShader = evenly(s.fragmentShader); };
-  const ff = new THREE.InstancedMesh(pg, ffm, far.length);
+  snowy(ffm, '-.02', '.03', 'far'); const ff = new THREE.InstancedMesh(pg, ffm, far.length);
   far.forEach(([x, z, h], i) => { place(ff, i, x, heightAt(x, z) - .4, z, r() * 6, h * .95, h, h * .95); ff.setColorAt(i, c.setHSL(.24 + r() * .12, .3, .5 + r() * .28)); });
   const bushes = shrubs();
   const bm = new THREE.InstancedMesh(leafyGeo(rng(14), 5, hi ? 11 : 8, true), lm, bushes.length), shrub = ['#6f7d34', '#556b2c', '#8a7a2e', '#a8612a', '#93402a', '#4c6430', '#7a8a3c']; bm.castShadow = bm.receiveShadow = true;

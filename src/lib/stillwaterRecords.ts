@@ -1,6 +1,6 @@
 // The fish of Stillwater, for its record boards. `max` is the heaviest the game can make (kg);
 // public/games/stillwater/test/records.test.mjs checks this list against the game's own data.
-export type FishRow = { id: string; name: string; at: "lake" | "river" | "quarry" | "big"; max: number; legend?: boolean };
+export type FishRow = { id: string; name: string; at: "lake" | "river" | "quarry" | "ice" | "big"; max: number; legend?: boolean };
 export const FISH: FishRow[] = [
   { id: "bluegill", name: "Bluegill", at: "lake", max: 0.96 },
   { id: "perch", name: "Yellow Perch", at: "lake", max: 1.17 },
@@ -26,6 +26,14 @@ export const FISH: FishRow[] = [
   { id: "laker", name: "Lake Trout", at: "quarry", max: 28.62 },
   { id: "burbot", name: "Burbot", at: "quarry", max: 11.66 },
   { id: "foreman", name: "The Old Foreman", at: "quarry", max: 110.24, legend: true },
+  { id: "smelt", name: "Rainbow Smelt", at: "ice", max: 0.32 },
+  { id: "goldeye", name: "Goldeye", at: "ice", max: 2.01 },
+  { id: "sauger", name: "Sauger", at: "ice", max: 3.6 },
+  { id: "whitefish", name: "Lake Whitefish", at: "ice", max: 6.89 },
+  { id: "cutthroat", name: "Cutthroat Trout", at: "ice", max: 9.01 },
+  { id: "dolly", name: "Dolly Varden", at: "ice", max: 12.72 },
+  { id: "sheefish", name: "Sheefish", at: "ice", max: 26.5 },
+  { id: "queen", name: "The Snow Queen", at: "ice", max: 89.04, legend: true },
   { id: "whitebass", name: "White Bass", at: "big", max: 2.54 },
   { id: "drum", name: "Freshwater Drum", at: "big", max: 14.84 },
   { id: "kokanee", name: "Kokanee Salmon", at: "big", max: 3.6 },

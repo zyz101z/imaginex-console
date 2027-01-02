@@ -50,6 +50,22 @@ const LOOK = {
     back:'#4a3f22', side:'#8a7440', belly:'#e4d9b4', fin:'#6b5930', draw:'patches', bar:'rgba(40,28,10,.55)', smooth:true },
   foreman:{ top:[.018,.06,.096,.112,.1,.08,.054,.036], bot:[.024,.066,.108,.126,.106,.08,.052,.034], wide:[.05,.105,.108,.094,.072,.05,.029,.015], dorsal:[[.3,.4,.12,'sail']], adipose:[.78,.042], anal:[.58,.86,.08], tail:['fork',.17,.165,.34], pec:[.15,.05], eye:[.11,.026,.009], barbels:3, smooth:true, mouth:.1,
     back:'#2b3236', side:'#56605f', belly:'#c9c6b4', fin:'#3b4446', draw:'old' },
+  smelt:{ top:[.01,.036,.056,.068,.066,.052,.033,.024], bot:[.014,.04,.06,.07,.066,.05,.031,.022], wide:[.012,.032,.042,.046,.042,.031,.019,.011], dorsal:[[.46,.57,.085,'soft']], adipose:[.8,.025], anal:[.64,.8,.06], tail:['fork',.15,.15,.42], pec:[.11,.03], eye:[.06,.016,.02], mouth:.09,
+    back:'#5f7f78', side:'#d5dfe6', belly:'#ffffff', fin:'#a5b4b8', draw:'plain' },
+  goldeye:{ top:[.016,.07,.105,.118,.112,.088,.054,.036], bot:[.024,.085,.135,.15,.138,.1,.058,.036], wide:[.014,.04,.052,.055,.049,.036,.022,.012], dorsal:[[.56,.68,.085,'soft']], anal:[.56,.84,.1], tail:['fork',.17,.17,.4], pec:[.13,.036], eye:[.068,.026,.031], mouth:.07,
+    back:'#5c7488', side:'#d8d6c0', belly:'#fbf8ea', fin:'#a59a78', draw:'scales', fine:true },
+  sauger:{ top:[.013,.044,.075,.09,.088,.072,.049,.034], bot:[.018,.044,.07,.082,.078,.061,.042,.032], wide:[.014,.042,.056,.06,.054,.04,.025,.014], dorsal:[[.3,.5,.12,'spiny'],[.56,.76,.095,'soft']], anal:[.63,.75,.075], tail:['fork',.155,.145,.28], pec:[.12,.035], eye:[.085,.02,.021], mouth:.13,
+    back:'#5b4a2c', side:'#b99d5d', belly:'#f5f0e0', fin:'#8b7238', draw:'patches', bar:'rgba(52,38,18,.55)' },
+  whitefish:{ top:[.012,.055,.108,.136,.128,.097,.058,.038], bot:[.018,.05,.082,.1,.096,.073,.046,.033], wide:[.014,.042,.058,.063,.056,.042,.025,.014], dorsal:[[.42,.55,.1,'soft']], adipose:[.8,.036], anal:[.68,.8,.075], tail:['fork',.16,.16,.36], pec:[.12,.036], eye:[.07,.02,.018], mouth:.05,
+    back:'#6d7c70', side:'#cfd6d4', belly:'#ffffff', fin:'#8f989a', draw:'scales', fine:true },
+  cutthroat:{ top:[.015,.053,.088,.107,.104,.082,.052,.036], bot:[.018,.055,.085,.102,.095,.072,.046,.034], wide:[.014,.042,.058,.062,.056,.042,.025,.014], dorsal:[[.42,.58,.085,'soft']], adipose:[.8,.03], anal:[.68,.79,.065], tail:['fork',.15,.14,.14], pec:[.115,.036], eye:[.085,.02,.017], mouth:.115,
+    back:'#6e6a34', side:'#d9a95a', belly:'#f0cf9a', fin:'#c07b42', draw:'trout', stripe:'#d86a4a' },
+  dolly:{ top:[.014,.05,.086,.106,.102,.081,.051,.035], bot:[.018,.053,.085,.102,.095,.071,.045,.033], wide:[.014,.042,.058,.062,.057,.042,.025,.014], dorsal:[[.42,.56,.085,'soft']], adipose:[.8,.032], anal:[.68,.79,.07], tail:['fork',.155,.15,.2], pec:[.12,.038], eye:[.082,.018,.016], mouth:.12,
+    back:'#40584f', side:'#8fa39a', belly:'#f0b9a6', fin:'#c8705e', draw:'pink' },
+  sheefish:{ top:[.012,.045,.078,.1,.1,.08,.051,.036], bot:[.022,.056,.085,.103,.098,.074,.047,.034], wide:[.016,.044,.058,.064,.058,.043,.026,.015], dorsal:[[.42,.54,.1,'soft']], adipose:[.8,.034], anal:[.68,.8,.085], tail:['fork',.175,.18,.36], pec:[.13,.038], eye:[.09,.018,.014], mouth:.13,
+    back:'#54707f', side:'#dfe7ea', belly:'#ffffff', fin:'#8299a5', draw:'plain' },
+  queen:{ top:[.015,.052,.088,.11,.108,.086,.055,.038], bot:[.02,.056,.09,.11,.104,.079,.05,.036], wide:[.018,.048,.064,.07,.064,.048,.029,.016], dorsal:[[.42,.57,.11,'soft']], adipose:[.8,.045], anal:[.68,.81,.1], tail:['fork',.18,.19,.3], pec:[.14,.055], eye:[.085,.018,.014], mouth:.12, smooth:true,
+    back:'#a9c6dd', side:'#eaf3fb', belly:'#ffffff', fin:'#cfe4f5', draw:'frost' },
   whitebass:{ top:[.014,.06,.112,.138,.132,.1,.06,.038], bot:[.018,.06,.104,.124,.116,.086,.053,.036], wide:[.015,.044,.06,.064,.055,.04,.025,.014], dorsal:[[.3,.52,.1,'spiny'],[.55,.74,.095,'soft']], anal:[.62,.77,.09], tail:['fork',.17,.17,.36], pec:[.13,.036], eye:[.09,.032,.025], mouth:.09,
     back:'#4c5f66', side:'#dfe5e2', belly:'#ffffff', fin:'#8b979c', draw:'lines' },
   drum:{ top:[.018,.08,.142,.158,.138,.104,.064,.036], bot:[.022,.06,.09,.104,.1,.078,.048,.032], wide:[.018,.05,.066,.07,.06,.043,.026,.014], dorsal:[[.28,.48,.1,'spiny'],[.48,.86,.085,'soft']], anal:[.64,.73,.08], tail:['fork',.15,.13,.05], pec:[.16,.04], eye:[.09,.035,.022],
@@ -92,6 +108,8 @@ function paint(L, seed, k = 1) {
   // soft mottling
   for (let i = 0; i < 900; i++) { const px = r() * W, py = r() * H, s = 6 + r() * 26; x.fillStyle = r() < .5 ? 'rgba(0,0,0,.028)' : 'rgba(255,255,235,.03)'; x.beginPath(); x.ellipse(px, py, s * 1.5, s, 0, 0, 7); x.fill(); }
   const blob = (px, py, rx, ry, c, rot = 0) => { x.fillStyle = c; x.beginPath(); x.ellipse(px, py, rx, ry, rot, 0, 7); x.fill(); };
+  if (L.draw === 'pink') for (let i = 0; i < 90; i++) { const px = HEAD + 10 + r() * (W - HEAD - 50), py = H * (.14 + r() * .52), s = 3.5 + r() * 4; blob(px, py, s * 1.7, s * 1.7, 'rgba(70,90,96,.25)'); blob(px, py, s, s, 'rgba(244,142,140,.95)'); }
+  if (L.draw === 'frost') for (let i = 0; i < 260; i++) { const px = HEAD * .4 + r() * (W - HEAD * .5), py = H * r() * .8, s = 2 + r() * 4; blob(px, py, s, s, r() < .5 ? 'rgba(255,255,255,.9)' : 'rgba(128,170,206,.35)'); }
   if (L.head) { const h = x.createLinearGradient(0, 0, HEAD + 40, 0); h.addColorStop(0, L.head); h.addColorStop(.8, L.head); h.addColorStop(1, 'rgba(63,106,60,0)'); x.fillStyle = h; x.fillRect(0, 0, HEAD + 40, H * .8); }
   if (L.draw === 'tiger') for (let i = 0; i < 17; i++) { const px = HEAD - 10 + i * 46 + r() * 10; for (let k = 0; k < 15; k++) if (r() < .93) blob(px + Math.sin(k * .7 + i) * 9 + k * 1.5, H * .04 + k * 24, 8 + r() * 6, 17 + r() * 6, 'rgba(44,38,14,.5)', .15); }
   if (L.draw === 'bars') for (let i = 0; i < L.bars; i++) { const px = HEAD + 40 + i * (W - HEAD - 110) / (L.bars - 1), w = 26 + r() * 14, len = H * (L.taper ? .66 : .74) * (.88 + r() * .2); for (let k = 0; k < 26; k++) { const t = k / 26; x.globalAlpha = .34 * (1 - t * t * .55); blob(px + Math.sin(t * 5 + i) * 7, t * len, w * (L.taper ? 1.1 - t * .85 : 1 - t * .35), len / 17, L.bar); } x.globalAlpha = 1; }

@@ -3,21 +3,21 @@ const between = (h, a, b, soft = .8) => { h = (h + 24) % 24; if (b > 24 && h < b
 export const dawn = h => between(h, 4.6, 8.6), day = h => between(h, 8, 17.5), dusk = h => between(h, 17.3, 20.6), night = h => between(h, 20.2, 28.9);
 // calls a minute by place (lake, river, pond, quarry, big lake) and by time of day (dawn, day, dusk, night); far: how distant it sounds, 0 to 1
 export const WHO = {
-  robin:      { at:[1, .8, 1, 0.4, .5], when:[5, 1.6, 2.4, 0], far:[.1, .6] },
-  chickadee:  { at:[1, 1, 1, 0.5, .5], when:[2.6, 2, .5, 0], far:[.1, .7] },
-  sparrow:    { at:[1, .7, 1, 0.5, .5], when:[3.4, 1.6, .8, 0], far:[.1, .7] },
-  warbler:    { at:[.8, 1.2, .7, 0.5, .2], when:[3, 1.2, .3, 0], far:[.3, .8] },
-  thrush:     { at:[1, 1, .7, 0.9, .6],  when:[2, 0, 3, 0], far:[.5, .9] },
-  woodpecker: { at:[1, 1, .7, 0.7, .4],  when:[.8, .55, .1, 0], far:[.6, 1] },
-  geese:      { at:[1, .5, .8, 0.6, 1.2], when:[.16, .1, .24, 0], far:[.5, .7] },
-  loon:       { at:[1, 0, 0, 0, 1],   when:[.3, 0, .4, .3], far:[.7, 1] },
-  owl:        { at:[1, 1, 1, 1.2, .8],   when:[.1, 0, .2, .8], far:[.6, 1] },
-  peeper:     { at:[.8, .3, 1.1, 0.25, .3], when:[.6, 0, 8.5, 12], far:[.2, .8] },
-  drip:       { at:[0, 0, 1, 1.5, 0],   when:[2.5, 2.5, 2.5, 2.5], far:[0, .3] },
-  lap:        { at:[1, 0, 0, 0, 1.2],   when:[7, 7, 7, 6], far:[0, .35] }, // water touching the shore, then quiet again
-  jump:       { at:[1, .4, .6, 0.4, .8], when:[1.3, .5, 1.5, .5], far:[.1, .6] },
+  robin:      { at:[1, .8, 1, 0.4, .5, 0], when:[5, 1.6, 2.4, 0], far:[.1, .6] },
+  chickadee:  { at:[1, 1, 1, 0.5, .5, .9], when:[2.6, 2, .5, 0], far:[.1, .7] },
+  sparrow:    { at:[1, .7, 1, 0.5, .5, .25], when:[3.4, 1.6, .8, 0], far:[.1, .7] },
+  warbler:    { at:[.8, 1.2, .7, 0.5, .2, 0], when:[3, 1.2, .3, 0], far:[.3, .8] },
+  thrush:     { at:[1, 1, .7, 0.9, .6, 0],  when:[2, 0, 3, 0], far:[.5, .9] },
+  woodpecker: { at:[1, 1, .7, 0.7, .4, .9],  when:[.8, .55, .1, 0], far:[.6, 1] },
+  geese:      { at:[1, .5, .8, 0.6, 1.2, .3], when:[.16, .1, .24, 0], far:[.5, .7] },
+  loon:       { at:[1, 0, 0, 0, 1, 0],   when:[.3, 0, .4, .3], far:[.7, 1] },
+  owl:        { at:[1, 1, 1, 1.2, .8, 2.2],   when:[.1, 0, .2, .8], far:[.6, 1] },
+  peeper:     { at:[.8, .3, 1.1, 0.25, .3, 0], when:[.6, 0, 8.5, 12], far:[.2, .8] },
+  drip:       { at:[0, 0, 1, 1.5, 0, 0],   when:[2.5, 2.5, 2.5, 2.5], far:[0, .3] },
+  lap:        { at:[1, 0, 0, 0, 1.2, 0],   when:[7, 7, 7, 6], far:[0, .35] }, // water touching the shore, then quiet again
+  jump:       { at:[1, .4, .6, 0.4, .8, 0], when:[1.3, .5, 1.5, .5], far:[.1, .6] },
 };
-const PLACE = { lake:0, river:1, pond:2, quarry:3, big:4 };
+const PLACE = { lake:0, river:1, pond:2, quarry:3, big:4, ice:5 };
 export const rate = (n, place, hour) => { const w = WHO[n], p = [dawn(hour), day(hour), dusk(hour), night(hour)]; return w.at[PLACE[place]] * p.reduce((a, x, i) => a + x * w.when[i], 0); };
 // who calls in the next dt seconds. busy: a bite or a fight is on, so nothing may sound like your own fish
 export function callers(dt, place, hour, busy, rnd = Math.random) { const out = []; for (const n in WHO) { if (busy && (n === 'jump' || n === 'drip' || n === 'geese')) continue; if (rnd() < rate(n, place, hour) * dt / 60) { const f = WHO[n].far; out.push({ name:n, pan:(rnd() * 2 - 1) * .9, far:f[0] + rnd() * (f[1] - f[0]) }); } } return out; }
@@ -79,7 +79,7 @@ export class Nature {
   update(dt, { place, hour, quiet, busy, rain = 0, fog = 0 }) {
     const c = this.c, to = (g, v, s = 1) => g.gain.setTargetAtTime(v, c.currentTime, s);
     if ((this.airT -= dt) < 0) { this.airT = R(4, 11); this.airTo = Math.random() < .3 ? R(.7, 1) : R(.08, .5); } this.air += (this.airTo - this.air) * (1 - Math.exp(-dt * .45));
-    if ((this.tick -= dt) < 0) { this.tick = .25; to(this.all, quiet ? .7 : 1.6, .6); to(this.river, place === 'river' ? .13 : 0, .5); to(this.bugs, (night(hour) + dusk(hour) * .35) * (place === 'pond' ? .2 : .15) * (1 - .6 * rain), 1.5); to(this.rain, rain * .16, 1.2); to(this.wind, (this.air * .045 + .006) * .28, .8) /* keep it low: a rumble that comes and goes sounds like waves */; to(this.leaves, this.air ** 2 * .04 + .003, .8); }
+    if ((this.tick -= dt) < 0) { this.tick = .25; to(this.all, quiet ? .7 : 1.6, .6); to(this.river, place === 'river' ? .13 : 0, .5); to(this.bugs, (night(hour) + dusk(hour) * .35) * (place === 'ice' ? 0 : place === 'pond' ? .2 : .15) * (1 - .6 * rain), 1.5); to(this.rain, place === 'ice' ? 0 : rain * .16, 1.2); to(this.wind, (this.air * .045 + .006) * .28, .8) /* keep it low: a rumble that comes and goes sounds like waves */; to(this.leaves, this.air ** 2 * .04 + .003, .8); }
     this.time += dt; const heard = callers(dt, place, hour, busy).filter(e => Math.random() > .65 * rain + .25 * fog /* birds sit it out */ && this.may(e.name, this.time)); for (const e of heard) this.call(e.name, e.pan, e.far); return heard;
   }
 }

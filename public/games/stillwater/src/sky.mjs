@@ -22,10 +22,10 @@ const pick = (i, a, b, t) => typeof a[i] === 'number' ? lerp(a[i], b[i], t) : ne
 
 export function makeSky(scene) {
   const U = { top:{ value:new THREE.Color() }, hor:{ value:new THREE.Color() }, glow:{ value:new THREE.Color() }, cloud:{ value:new THREE.Color() },
-    sun:{ value:new THREE.Vector3(0, 1, 0) }, moon:{ value:new THREE.Vector3(0, -1, 0) }, night:{ value:0 }, time:{ value:0 }, over:{ value:0 } };
+    sun:{ value:new THREE.Vector3(0, 1, 0) }, moon:{ value:new THREE.Vector3(0, -1, 0) }, night:{ value:0 }, time:{ value:0 }, over:{ value:0 }, aurora:{ value:0 } };
   const mat = new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, fog:false, uniforms:U,
     vertexShader:`varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`,
-    fragmentShader:`uniform vec3 top, hor, glow, cloud, sun, moon; uniform float night, time, over; varying vec3 d;
+    fragmentShader:`uniform vec3 top, hor, glow, cloud, sun, moon; uniform float night, time, over, aurora; varying vec3 d;
       float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       float f(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++){ s += a*n(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
@@ -44,6 +44,9 @@ export function makeSky(scene) {
           vec2 g = v.xz / (v.y + .35) * 130.; float st = h(floor(g)); vec2 o = fract(g) - .5;
           c += night * (1. - m) * (1. - over) * step(.9915, st) * smoothstep(.34, 0., length(o)) * (.55 + .45*sin(time*2. + st*900.)) * smoothstep(.03, .3, v.y);
         }
+        if (aurora > .01 && v.y > .02) { // northern lights: curtains that fold and drift
+          vec2 q = v.xz / (v.y + .35); float al = 0.; for (int i = 0; i < 3; i++) { float k = float(i), bend = (n(vec2(q.x*.8 + k*5., time*.018 + k)) - .5)*1.5 + (n(vec2(q.x*3.1 + time*.05, k*3.)) - .5)*.3, e = q.y + 1.2 + k*.36 + bend; al += exp(-e*e*(e > 0. ? 26. : 3.2)) * (.45 + .55*n(vec2(q.x*9. + bend*4., time*.11 + k))) * (1. - k*.25); }
+          c += mix(vec3(.08, .85, .46), vec3(.42, .22, .8), smoothstep(.25, .8, v.y)) * al * aurora * smoothstep(.02, .2, v.y) * .62; }
         c += vec3(1., .82, .58) * smoothstep(.99935, .9997, dot(v, sun)) * 9. * step(-.02, v.y) * (1. - over);
         float mo = dot(v, moon); vec3 mc = vec3(.9, .94, 1.);
         c += mc * smoothstep(.99955, .99968, mo) * 1.9 * night * (1. - .93*over) + mc * pow(max(mo, 0.), 260.) * .2 * night;

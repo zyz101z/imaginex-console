@@ -2,6 +2,8 @@
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const PER_HOUR = .617; // minutes of play in one hour on the game clock, so skipping ahead moves the weather along too
 export const KINDS = { clear:{}, rain:{ name:'Light rain', start:'Light rain is coming in. Fish bite sooner, and a splash scares them less', end:'The rain has passed' }, fog:{ name:'Fog', start:'Fog is rolling in. Fish with rare colors are more likely to turn up', end:'The fog has lifted' } };
+export const SNOW = { name:'Light snow', start:'Light snow is coming in. Fish bite sooner while it falls', end:'The snow has stopped' };
+export const words = (kind, ice) => kind === 'rain' && ice ? SNOW : KINDS[kind];
 export const LUCK = 3; // in fog a new fish is this many times as likely to have a rare color
 export const newWeather = () => ({ kind:'clear', left:3.5, last:'' });
 const SPELL = { clear:[7, 12], rain:[3.5, 6], fog:[3.5, 5.5] };
@@ -28,4 +30,20 @@ export function makeRain(THREE, n) {
       }` });
   const o = new THREE.LineSegments(g, m); o.frustumCulled = false; o.renderOrder = 6; o.layers.set(1); o.visible = false;
   return { o, update(scene, t, rain, hor, night) { o.visible = rain > .02; if (!o.visible) return; if (o.parent !== scene) scene.add(o); U.t.value = t % 2000; U.on.value = rain; U.tint.value.copy(hor).lerp(new THREE.Color('#fff'), .45).multiplyScalar(1 - night * .55); } };
+}
+
+// the same weather on the ice: big slow flakes
+export function makeSnow(THREE, n) {
+  const B = [24, 11, 24], p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p.set(B.map(b => Math.random() * b), i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const U = { t:{ value:0 }, on:{ value:0 }, px:{ value:1 }, tint:{ value:new THREE.Color() } }, m = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:U,
+    vertexShader:`uniform float t, px; varying float a; const vec3 B = vec3(${B.map(v => v.toFixed(1)).join(', ')});
+      void main(){ vec3 q = position; float h = fract(q.x*7.31 + q.z*3.7); q.y -= t*(.55 + h*.5); q.x += t*.25 + sin(t*.7 + h*40.)*.35; q.z += cos(t*.5 + h*60.)*.3; vec3 o = cameraPosition - B*.5; q = mod(q - o, B) + o;
+        float near = length(q - cameraPosition); a = smoothstep(.8, 2.5, near)*smoothstep(12., 7., near)*step(0., q.y); vec4 e = viewMatrix*vec4(q, 1.); gl_Position = projectionMatrix*e; gl_PointSize = clamp(px*(13. + 12.*h)/-e.z, 1.5*px, 7.*px); }`,
+    fragmentShader:`uniform float on; uniform vec3 tint; varying float a; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(tint, a*on*.85*smoothstep(.5, .15, d));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 6; o.layers.set(1); o.visible = false;
+  return { o, U, update(scene, t, rain, hor, night) { o.visible = rain > .02; if (!o.visible) return; if (o.parent !== scene) scene.add(o); U.t.value = t % 4000; U.on.value = rain; U.tint.value.copy(hor).lerp(new THREE.Color('#fff'), .6).multiplyScalar(1.05 - night * .6); } };
 }

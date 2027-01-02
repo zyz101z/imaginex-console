@@ -48,7 +48,7 @@ export class Lake {
     let good = null;
     for (const f of this.fish) {
       const d = Math.hypot(f.x - x, f.z - z), L = f.data.len / 100;
-      if (d < (.75 + L * .35) * (1 - .35 * this.rain) /* rain hides the splash */ && !(f.y > 2.5)) { this.flee(f); this.say('scared', { fish:f }); }
+      if (d < (.75 + L * .35) * (1 - .35 * this.rain) /* rain hides the splash */ && !(f.y > 2.5) && !this.spot.ice /* a line let down quietly */) { this.flee(f); this.say('scared', { fish:f }); }
       else if (d < 2.6 + L * .5) { f.looked = -1; good = f; } // landed right in front of it
     }
     if (good) { this.say('goodcast', { fish:good }); this.bait.good = good; }
@@ -114,7 +114,7 @@ export class Lake {
       } else if (f.state === 'bite') {
         if ((f.t -= dt) <= 0) { this.say('missed', { fish:f }); this.flee(f); }
       } else if (f.state === 'flee') {
-        f.v = 3.4; f.x += Math.cos(f.head) * f.v * dt; f.z = Math.min(-5, f.z + Math.sin(f.head) * f.v * dt);
+        f.v = 3.4; f.x += Math.cos(f.head) * f.v * dt; f.z = Math.min(this.spot.ice ? -1.5 : -5, f.z + Math.sin(f.head) * f.v * dt);
         if ((f.t -= dt) <= 0) { f.state = 'swim'; f.goal = null; }
       }
     }

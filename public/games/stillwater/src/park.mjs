@@ -48,6 +48,7 @@ export const KEEPS = [
   { id:'vane', name:'Weather vane', pays:4 }, { id:'lantern', name:'Stone lantern', pays:4 }, { id:'lights', name:'Floating lights', pays:4, water:true }, { id:'decoys', name:'Painted ducks', pays:4, water:true },
 ];
 // golden statues: one for each kind whose three rare colors you have all found
+export const PHOTOS = { id:'photos', name:'Picture board', pays:6 }; // your own pictures of wild animals, there once you have taken one
 export const RARE = ['golden', 'pearl', 'midnight'], PAIRS = SPECIES.filter(s => !s.legend);
 export const found = (book, sp) => RARE.filter(c => Object.hasOwn(book, sp) && book[sp].colors?.includes(c));
 export const rareCount = book => PAIRS.reduce((a, s) => a + found(book, s.id).length, 0);
@@ -55,7 +56,7 @@ export const statues = book => PAIRS.filter(s => found(book, s.id).length === 3)
 // fish born in your lake count too. Returns what was new, as [kind, color]
 export function tally(book, fish) { const out = []; for (const f of fish) if (RARE.includes(f.color) && Object.hasOwn(book, f.sp) && !found(book, f.sp).includes(f.color)) { (book[f.sp].colors ||= []).push(f.color); out.push([f.sp, f.color]); } return out; }
 const statue = id => { const s = typeof id === 'string' && id.startsWith('gold_') && PAIRS.find(s => s.id === id.slice(5)); return s ? { id, name:`Golden ${s.name}`, pays:4, sp:s.id } : undefined; };
-export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id) || statue(id);
+export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id) || (id === 'photos' ? PHOTOS : statue(id));
 // ---- the trophy wall: your biggest of a kind, hung for guests to admire. The fish itself is not used up.
 export const slots = l => l.built?.lodge ? 6 : 3;
 const sizeOf = w => { const [lo, , hi] = byId[w.sp].len; return Math.max(0, Math.min(1, (w.len - lo) / (hi - lo))); };

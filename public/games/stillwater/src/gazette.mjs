@@ -2,6 +2,7 @@
 // One issue a day, plus an extra when the lake earns a new title. Pure rules, no drawing.
 import { SPECIES, BAITS, SPOTS as PLACES, COLORS, byId, medal } from './data.mjs';
 import { ROOM, SPOTS, UPGRADES, BUILDS, appeal, charm, slots, WHO } from './park.mjs';
+import { animal } from './wildlife.mjs';
 const LB = 2.2046, num = Number.isFinite, str = (v, n = 160) => typeof v === 'string' ? v.slice(0, n) : '', obj = v => !!v && typeof v === 'object' && !Array.isArray(v);
 export const TITLES = [
   { name:'Quiet Pond', at:0, prize:0 }, { name:'Local Secret', at:90, prize:150, say:'Word is getting around. People who know their fishing have started to whisper about it.' },
@@ -35,6 +36,7 @@ export const built = (id, l) => { const b = BUILDS.find(b => b.id === id); if (b
   const e = { size:{ h:'More Water, More Fish', s:`There is now room for ${ROOM[l.up.size]} fish at ${place(l)}.` }, docks:{ h:'New Dock Ready for Anglers', s:`${SPOTS[l.up.docks]} people can now fish at ${place(l)} at the same time.` },
     comfort:{ h:`A Nicer Stay at ${Lake(l)}`, s:`${['', 'Benches', 'Lanterns', 'A snack stand', 'A gazebo'][l.up.comfort]} can now be found by the water.` }, sign:{ h:'New Sign Points the Way', s:`It is easier than ever to find ${place(l)}.` } }[id]; return e ? { k:'built', id, w:38, ...e } : null; };
 export const colors = (sp) => ({ k:'colors', id:sp, w:88, pic:{ sp, color:'golden' }, h:`All Three Colors of ${byId[sp].name}`, s:'Golden, pearl and midnight, all seen by one angler. A golden statue marks the day.' });
+export const photo = (id, stars) => stars < 4 ? null : { k:'photo', id, w:(stars > 4 ? 82 : 50) + (id === 'stag' ? 16 : 0), pic:{ wild:id }, h:id === 'stag' ? 'The White Stag Is Real' : `${title(animal[id].name)} at Farwater`, s:id === 'stag' ? 'Old-timers always said so. Now there is a picture, and the whole town wants to see it.' : stars > 4 ? 'This picture came from a small boat and a very quiet angler. It may be the best anyone has taken of one.' : 'Taken from the water by someone who knew when to keep still.' };
 export const titled = (r, l) => ({ k:'title', id:'title', w:200 + r, h:`${Lake(l)} Is Now ${a(TITLES[r].name).replace(/^an? /, m => r === 3 ? 'the ' : m)}`, s:TITLES[r].say });
 /** Named fish are followed by weight. */
 const STEPS = [2, 5, 10, 15, 20, 30, 40, 50, 75, 100];
@@ -60,7 +62,7 @@ export function tip(r, book, spots) { const mine = SPECIES.filter(s => !s.legend
 /** Prints an issue from everything reported since the last one. */
 export function print(n, { lake:l, book, landed, spots, day, rate, extra = false }) {
   const last = n.issues.at(-1), r = dice(day + n.no), pop = popularity(l), best = [...l.fish].sort((p, q) => q.value - p.value)[0], seen = new Set(), news = [];
-  for (const e of n.box) { const key = e.pic ? e.pic.sp : e.k + e.id; if (seen.has(key)) continue; seen.add(key); news.push(e); }
+  for (const e of n.box) { const key = e.pic?.sp ? e.pic.sp : e.k + e.id; if (seen.has(key)) continue; seen.add(key); news.push(e); }
   const top = news.shift() || (!last ? { h:`${l.name || 'A New Lake'} Opens to Anglers`, s:`There ${l.fish.length === 1 ? 'is one fish' : `are ${l.fish.length} fish`} in the water, and the first visitors have found the path. This paper will be keeping an eye on it.` } : { h:'A Quiet Day on the Water', s:['The water was flat, the kettle was on, and nobody was in a hurry.', 'Nothing to report, and that is just how some people like it.', 'The herons had the place to themselves.'][r(3)] });
   const L = letters(l, book).slice(0, 4), pick = L.length ? L[r(L.length)] : [PRAISE[r(PRAISE.length)], ''];
   const out = { no:++n.no, day, extra, pop, was:last ? last.pop : null, rank:Math.max(l.fame || 0, rank(pop)), top:{ k:top.k || '', h:top.h, s:top.s, pic:top.pic || (best ? pic(best) : null) }, more:news.slice(0, 3).map(e => ({ h:e.h, s:e.s })), quote:{ who:WHO[r(WHO.length)], t:pick[0], act:pick[1] }, tip:tip(r, book, spots), fish:Math.max(0, landed - n.landed), rate:Math.round(rate) };
@@ -68,6 +70,6 @@ export function print(n, { lake:l, book, landed, spots, day, rate, extra = false
 }
 export const due = (n, day) => !n.issues.length || n.issues.at(-1).day < day;
 /** Anything damaged is left out, so the game always opens. */
-export function mend(n) { const o = newNews(); if (!obj(n)) return o; const P = p => obj(p) && byId[p.sp] && Object.hasOwn(COLORS, p.color) ? { sp:p.sp, color:p.color } : null, D = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d), E = e => obj(e) && str(e.h) && typeof e.s === 'string', arr = v => Array.isArray(v) ? v : [];
+export function mend(n) { const o = newNews(); if (!obj(n)) return o; const P = p => obj(p) && typeof p.wild === 'string' && Object.hasOwn(animal, p.wild) ? { wild:p.wild } : obj(p) && byId[p.sp] && Object.hasOwn(COLORS, p.color) ? { sp:p.sp, color:p.color } : null, D = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d), E = e => obj(e) && str(e.h) && typeof e.s === 'string', arr = v => Array.isArray(v) ? v : [];
   o.issues = arr(n.issues).filter(i => obj(i) && num(i.no) && D(i.day) && num(i.pop) && E(i.top) && obj(i.quote)).slice(-12).map(i => ({ no:i.no, day:i.day, extra:!!i.extra, pop:i.pop, was:num(i.was) ? i.was : null, rank:TITLES[i.rank] ? i.rank : 0, top:{ k:str(i.top.k), h:str(i.top.h), s:str(i.top.s, 300), pic:P(i.top.pic) }, more:arr(i.more).filter(E).slice(0, 3), quote:{ who:str(i.quote.who), t:str(i.quote.t), act:str(i.quote.act) }, tip:str(i.tip), fish:num(i.fish) ? i.fish : 0, rate:num(i.rate) ? i.rate : 0 }));
   o.hist = arr(n.hist).filter(h => obj(h) && D(h.d) && num(h.p)).slice(-14); o.box = arr(n.box).filter(e => E(e) && num(e.w)).slice(0, 10).map(e => ({ ...e, pic:P(e.pic) })); for (const k of ['read', 'no', 'landed']) if (num(n[k]) && n[k] >= 0) o[k] = n[k]; o.no = Math.max(o.no, o.issues.at(-1)?.no || 0); return o; }

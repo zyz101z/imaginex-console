@@ -115,3 +115,22 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - `src/farwater.mjs`: land, Pine Island, lighthouse (beam at night and in fog), the wrecked steamer, buoys, gulls, mist, the boat, the chart.
 - Eight fish: white bass, freshwater drum, kokanee, steelhead, bowfin, tiger muskie, blue catfish, and the legend The Admiral (the steamer, at night).
 - States `boat` (driving) and `moor` (1.5 s coming to rest). Loading always starts at the jetty. Tests: `test/voyage.test.mjs`, `node test/fight.test.mjs 300 big`.
+
+## Boats and wildlife at Farwater (2027-01-01, owner asked for boat skins like a bass boat or pontoon, and rare animals)
+- **Boats** (`BOATS` in data.mjs, `src/boats.mjs`): wooden launch (free), bass boat $3,500, pontoon $5,000, swan boat $7,500. Looks only, all drive the same. Four free paints each. Bought and changed in the Tackle shop once Farwater is open. Saved as `boat`, `boats`, `paint`. Nothing in the middle of a boat may stand higher than about 2.4 m, because the camera looks over it.
+- **Animals** (`src/wildlife.mjs` rules, `src/beasts.mjs` looks): deer (sometimes a fawn or a buck), beaver, otters, bald eagle, black bear (sometimes a cub), moose (Reed Bay only) and the white stag (half dark, more often in fog). One at a time, 5 to 12 minutes apart; the very first comes within about 3. **Keep them rare: the owner wants it to feel special.** A note hints that something is there, and the name comes only once you really look at it. Slow down and the view eases in; come too close and it leaves. Seen ones go in the Fish book under Wildlife (`save.wild`).
+- The animals are sculpted in code (capsules melted into one skin, hung on bones), so they need no model files or credits. No animal calls: sounds stay as they are, apart from the beaver's tail on the water.
+
+## Lantern Lake: ice fishing (built 2027-01-01, PC copy, not published)
+- Fourth place you can buy, $5,000, between the quarry ($2,500) and Farwater ($8,000). Id `ice`. Scene in `src/ice.mjs`, data in `data.mjs` (`iceOut`, `iceDepth`, `HOLES`), ice surface in the water shader (`ice` option of `makeWater`).
+- Five drilled holes, each over deeper water from left to right (about 18 to 43 ft). Aiming picks a hole; a click lets the line down, no power cast. The bait sinks with the quarry's depth rules: click to stop it, hold to bring it up (all the way up ends the try).
+- The tug: the rod tip nods for a nibble and goes right down for a bite. The little float dips too.
+- The fight rules are the same. The line stays in the hole and the fish's shadow circles under the ice; line out is depth + 10 m to start. Nothing here jumps. Every ring and splash happens in the hole (`spray`, `ripple`).
+- Eight kinds: smelt, goldeye, sauger, whitefish, cutthroat, Dolly Varden, sheefish, and the legend, the Snow Queen.
+- Rain falls as snow here. Clear nights have northern lights (`sky.U.aurora`). Winter is the quietest place on purpose: a few birds by day, an owl by night, no water sounds.
+
+## The camera (built 2027-01-01, PC copy, not published)
+- On Farwater only, where the animals are: the Camera button or C. It turns to the animal if one has been noticed. Mouse or drag to look, wheel or + and − to zoom, click or "Take it" to take the picture.
+- `src/photo.mjs` judges: size 40, place 26, moment 19, light 15. Partly out of the picture is never more than 3 stars. An animal showing its back scores a low moment. It always says what would help most.
+- The best picture of each animal is kept (`save.photos` holds the stars, the pictures are in `stillwater_photos_v1`, about 40 KB each). It shows in the Fish book under Wildlife, on the Picture board you can place at your lake (+6%, free once you have a picture), and 4 or 5 stars can make the Gazette.
+- The animal waits while you look at the picture you just took.

@@ -100,6 +100,39 @@ export const SPECIES = [
     bait:{worm:.25,bread:0,minnow:1}, nibbles:[2, 3], window:0.5, value:3200,
     fight:{str:1.16,stam:28,feint:.3,cover:.45,speed:3.2,moves:{run:5,dive:7,jump:0,shake:3}},
     note:'A catfish as long as a door, living in the cab of the drowned truck. It has never once clocked out.' },
+  // ---- Lantern Lake, under the ice
+  { id:'smelt', at:'ice', name:'Rainbow Smelt', len:[13, 20, 32], kgMax:.3, rarity:24, zones:['near', 'mid'], hours:[0, 24], deep:[.8, 5],
+    bait:{worm:1,minnow:.15,fly:.7}, nibbles:[1, 3], window:1.05, value:20,
+    fight:{str:.26,stam:3,feint:0,speed:2.8,moves:{run:6,dive:3,jump:0,shake:3}},
+    note:'Smells of fresh cucumber. Nobody knows why, and everybody checks.' },
+  { id:'goldeye', at:'ice', name:'Goldeye', len:[22, 32, 52], kgMax:1.9, rarity:20, zones:['near', 'mid'], hours:[6, 21], deep:[.9, 4.5],
+    bait:{worm:.7,minnow:.4,fly:1}, nibbles:[1, 2], window:.9, value:36,
+    fight:{str:.42,stam:4.5,feint:.05,speed:3.2,moves:{run:8,dive:2,jump:0,shake:2}},
+    note:'Its big yellow eyes are made for the dark under the ice.' },
+  { id:'sauger', at:'ice', name:'Sauger', len:[24, 38, 62], kgMax:3.4, rarity:16, zones:['mid', 'deep'], hours:[15, 9], deep:[5, 10],
+    bait:{worm:.35,minnow:1,fly:0}, nibbles:[1, 3], window:.8, value:48,
+    fight:{str:.58,stam:6.5,feint:.05,speed:2.7,moves:{run:5,dive:6,jump:0,shake:3}},
+    note:'The little cousin of the walleye, and much more awake in winter.' },
+  { id:'whitefish', at:'ice', name:'Lake Whitefish', len:[30, 48, 78], kgMax:6.5, rarity:15, zones:['mid', 'deep'], hours:[5, 19], deep:[6, 11.5],
+    bait:{worm:1,minnow:.1,fly:.6}, nibbles:[2, 4], window:.78, value:60,
+    fight:{str:.66,stam:8,feint:.1,speed:3,moves:{run:6,dive:5,jump:0,shake:2}},
+    note:'A tiny mouth and very good manners. It asks twice before it bites.' },
+  { id:'cutthroat', at:'ice', name:'Cutthroat Trout', len:[28, 46, 84], kgMax:8.5, rarity:13, zones:['near', 'mid'], hours:[6, 20], deep:[1.2, 6],
+    bait:{worm:.5,minnow:.6,fly:1}, nibbles:[0, 2], window:.7, value:72,
+    fight:{str:.76,stam:9,feint:.2,speed:3.7,moves:{run:8,dive:2,jump:0,shake:3}},
+    note:'Named for the red slash under its chin. It is really quite friendly.' },
+  { id:'dolly', at:'ice', name:'Dolly Varden', len:[34, 54, 98], kgMax:12, rarity:11, zones:['deep', 'mid'], hours:[4, 18], deep:[6, 11],
+    bait:{worm:.5,minnow:1,fly:.2}, nibbles:[0, 2], window:.66, value:88,
+    fight:{str:.82,stam:10,feint:.25,speed:3.5,moves:{run:6,dive:5,jump:0,shake:3}},
+    note:'Called after a pink-spotted dress in an old book. It wears it better.' },
+  { id:'sheefish', at:'ice', name:'Sheefish', len:[58, 88, 142], kgMax:25, rarity:7, zones:['deep'], hours:[7, 19], deep:[7, 12.5],
+    bait:{worm:.15,minnow:1,fly:0}, nibbles:[0, 1], window:.62, value:128,
+    fight:{str:.92,stam:12,feint:.3,speed:4,moves:{run:8,dive:4,jump:0,shake:3}},
+    note:'A silver giant from the far north. It came down one cold winter and liked it here.' },
+  { id:'queen', at:'ice', name:'The Snow Queen', len:[150, 172, 205], kgMax:84, rarity:.4, zones:['deep'], hours:[19, 6], legend:true, deep:[10.5, 13],
+    bait:{worm:.1,minnow:1,fly:.2}, nibbles:[1, 3], window:.5, value:4200,
+    fight:{str:1.17,stam:28,feint:.35,speed:3.8,moves:{run:7,dive:6,jump:0,shake:3}},
+    note:'A trout as white as the ice above it. On still nights you can see it pass under the lanterns.' },
   // ---- Farwater, the big lake
   { id:'whitebass', at:'big', name:'White Bass', len:[20, 30, 46], kgMax:2.4, rarity:24, zones:['deep', 'isle', 'light'], hours:[5, 21], deep:[.8, 4],
     bait:{worm:.5,fly:.2,minnow:1}, nibbles:[0, 2], window:.8, value:30,
@@ -137,10 +170,10 @@ export const SPECIES = [
 export const byId = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 
 export const BAITS = [
-  { id:'worm', name:'Worm', likes:'A bit of all', at:{ quarry:'Burbot, crappie', big:'Drum, bowfin' }, tip:'Nearly anything takes a worm, slowly. Big hunters and carp want something better' },
+  { id:'worm', name:'Worm', likes:'A bit of all', at:{ ice:'Smelt, whitefish', quarry:'Burbot, crappie', big:'Drum, bowfin' }, tip:'Nearly anything takes a worm, slowly. Big hunters and carp want something better' },
   { id:'bread', name:'Bread', likes:'Carp, bluegill', at:{ quarry:'Koi' }, tip:'Carp and bluegill come from far away for bread. Keep it still' },
-  { id:'fly', name:'Fly', likes:'Trout, grayling', at:{ big:'Steelhead, kokanee' }, tip:'Trout and grayling rush to a fly, as long as it drifts. Do not pull it' },
-  { id:'minnow', name:'Minnow', likes:'Bass, pike', at:{ river:'Bass, walleye', quarry:'The big ones', big:'White bass, muskie' }, tip:'For hunters, and the big ones most of all. Tap to make it dart' },
+  { id:'fly', name:'Fly', likes:'Trout, grayling', at:{ ice:'Goldeye, cutthroat', big:'Steelhead, kokanee' }, tip:'Trout and grayling rush to a fly, as long as it drifts. Do not pull it' },
+  { id:'minnow', name:'Minnow', likes:'Bass, pike', at:{ ice:'Sauger, the big ones', river:'Bass, walleye', quarry:'The big ones', big:'White bass, muskie' }, tip:'For hunters, and the big ones most of all. Tap to make it dart' },
 ];
 // How much this very fish wants this bait, 0 to about 1.2. The bait never changes what a fish is, only whether it comes.
 export function keen(sp, size, kind) {
@@ -184,6 +217,10 @@ export function bigDepth(x, z) { const d = -bigOut(x, z); if (d <= 0) return 0; 
 export const HULL = { x:0, z:0, h:0 }; // where the boat is, and which way she points. Her own frame looks toward -z
 export const toWorld = (x, z) => { const c = Math.cos(HULL.h), s = Math.sin(HULL.h); return [HULL.x + x * c + z * s, HULL.z - x * s + z * c]; };
 export const toLocal = (x, z) => { const c = Math.cos(HULL.h), s = Math.sin(HULL.h), a = x - HULL.x, b = z - HULL.z; return [a * c - b * s, a * s + b * c]; };
+// Lantern Lake: you sit on the ice, and five holes are already drilled, each over deeper water than the last
+export const iceOut = (x, z) => (Math.hypot(x / 74, (z + 30) / 46) - 1) * 46 + 2.4 * Math.sin(Math.atan2(z + 30, x) * 5 + 1) + 1.5 * Math.sin(Math.atan2(z + 30, x) * 9);
+export const iceDepth = (x, z) => { const d = -iceOut(x, z); if (d <= 0) return 0; const t = Math.max(0, Math.min(1, (x + 7) / 13)); return Math.max(.05, Math.min(d * .7, 4.6 + 9 * t * t * (3 - 2 * t))); };
+export const HOLES = [-.6, -.3, 0, .3, .6].map(a => ({ a, x:Math.sin(a) * 8.6, z:.2 - Math.cos(a) * 8.6, r:.4 }));
 export const SPOTS = {
   lake:{ id:'lake', name:'Stillwater', sub:'The quiet lake where it all starts', cost:0, zones:ZONES, snags:SNAGS, baits:['worm', 'bread', 'minnow'], reach:[3, 31] },
   river:{ id:'river', name:'Cutbank River', sub:'Moving water. Cast upstream and let the bait drift past the fish', cost:600, flow:riverFlow, out:riverOut, baits:['worm', 'fly', 'minnow'],
@@ -192,6 +229,7 @@ export const SPOTS = {
   quarry:{ id:'quarry', name:'Bluestone Quarry', sub:'Clear water, a very long way down. Let the bait sink, and stop it beside the fish', cost:2500, out:quarryOut, deep:quarryDepth, baits:['worm', 'bread', 'minnow'],
     zones:{ ledge:{ ...LEDGE, r:4.6, name:'the ledge' }, open:{ x:-3, z:-16, r:6.5, name:'the open water' }, wall:{ x:-15, z:-24, r:5.5, name:'the west wall' }, hole:{ x:6, z:-29, r:6, name:'the deep hole' } },
     snags:[{ x:-9.5, z:-20.5, r:.3 }, { x:13, z:-27, r:2.2 }, { x:-1, z:-33, r:1.2 }] },
+  ice:{ id:'ice', name:'Lantern Lake', sub:'Frozen over, and clear as glass. Pick a hole, let the line down, and watch for a tug', cost:5000, ice:true, out:iceOut, deep:iceDepth, baits:['worm', 'fly', 'minnow'], snags:[], zones:{ near:{ x:-4.6, z:-8.6, r:4.4 }, mid:{ x:.3, z:-9.6, r:4.8 }, deep:{ x:4.8, z:-8.8, r:4.2 } } },
   big:{ id:'big', name:'Farwater', sub:'A big lake, and a boat of your own. Look for gulls and jumping fish, stop beside them, and cast', cost:8000, boat:true, out:(x, z) => bigOut(...toWorld(x, z)), deep:(x, z) => bigDepth(...toWorld(x, z)), baits:['worm', 'fly', 'minnow'], snags:[],
     zones:{ bay:{ ...BAY, r:40, name:'Reed Bay' }, isle:{ x:58, z:-52, r:52, name:'Pine Island' }, light:{ x:-64, z:-84, r:38, name:'the lighthouse' }, wreck:{ x:150, z:22, r:32, name:'the old steamer' }, deep:{ x:0, z:6, r:52, name:'the deep middle' } } },
 };
@@ -222,3 +260,11 @@ export function makeFish(sp, rnd, luck = 1) { // luck: how many times as likely 
   return { sp:sp.id, len:+len.toFixed(1), kg:+kg.toFixed(2), size:+size.toFixed(3), color, value, seed:Math.floor(rnd() * 1e9) };
 }
 export const medal = f => byId[f.sp].legend ? 'Legend' : f.size > .78 ? 'Trophy' : f.size > .55 ? 'Big one' : f.size > .28 ? 'Good size' : 'Small';
+
+// boats for Farwater: looks only, they all drive the same. The first one comes with the lake
+export const BOATS = [
+  { id:'launch', name:'Wooden launch', cost:0, text:'The old lake boat that came with the place', paints:[['Teal', '#2f6b70'], ['Barn red', '#8a3428'], ['Navy', '#27406b'], ['Cream', '#d9cfb4']] },
+  { id:'bass', name:'Bass boat', cost:3500, text:'Low, sleek and sparkly, with a fishing chair up front', paints:[['Red flake', '#b3201c'], ['Blue flake', '#1d4fa8'], ['Green flake', '#1d7a3c'], ['Black flake', '#23262e']] },
+  { id:'pontoon', name:'Pontoon boat', cost:5000, text:'Couches, a table, and little lights that come on at dusk', paints:[['Navy', '#2b4470'], ['Burgundy', '#7a2538'], ['Seafoam', '#4f9c8c'], ['Sunset', '#d9772e']] },
+  { id:'swan', name:'Swan boat', cost:7500, text:'Very graceful. The real birds are not sure about it', paints:[['White', '#f4f2ea'], ['Pink', '#f0a6bd'], ['Black', '#2c2c33'], ['Gold', '#dcae42']] },
+];
