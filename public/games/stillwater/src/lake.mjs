@@ -1,20 +1,22 @@
 // The fish living in the lake: wandering, noticing a bait, nibbling, biting. Pure rules, no drawing.
-import { SPOTS, speciesAt, byId, inHours, makeFish } from './data.mjs';
+import { SPOTS, speciesAt, byId, inHours, makeFish, keen, adores, tempted } from './data.mjs';
 export const COUNT = 11, MIN_CAST = 5, MAX_CAST = 31;
 const TAU = Math.PI * 2;
 const turn = (a, b, m) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-m, Math.min(m, d)); };
 
 export class Lake {
-  constructor(rnd = Math.random, hour = 6.5, spot = 'lake') {
+  constructor(rnd = Math.random, hour = 6.5, spot = 'lake', star = '') {
     this.spot = SPOTS[spot]; this.zones = this.spot.zones; this.kinds = speciesAt(spot);
-    this.rnd = rnd; this.hour = hour; this.fish = []; this.events = []; this.bait = null; this.n = 0;
+    this.rnd = rnd; this.hour = hour; this.star = star; // the fish of the day: more of them, hungry at any hour
+    this.fish = []; this.events = []; this.bait = null; this.n = 0;
     for (let i = 0; i < COUNT; i++) this.add(true);
   }
   say(type, extra) { this.events.push({ type, ...extra }); }
   drain() { const e = this.events; this.events = []; return e; }
+  feeds(sp) { return sp.id === this.star || inHours(sp.hours, this.hour); }
   pickSpecies() {
     const list = this.kinds.map(s => {
-      let w = s.rarity * (inHours(s.hours, this.hour) ? 1 : s.legend ? 0 : .18);
+      let w = (s.id === this.star ? Math.max(s.rarity, 14) * 2 : s.rarity) * (this.feeds(s) ? 1 : s.legend ? 0 : .18);
       if (s.legend && this.fish.some(f => byId[f.data.sp].legend)) w = 0;
       return [s, w * Math.pow(.6, this.fish.filter(f => f.data.sp === s.id).length)];
     });
@@ -63,7 +65,7 @@ export class Lake {
     }
     if (b?.good && !b.by && b.t > 4.5) { // it saw the bait and did not want it: say why
       const f = b.good, sp = byId[f.data.sp]; b.good = null;
-      if (this.fish.includes(f) && f.state === 'swim' && !f.wary) { const why = sp.bait[b.kind] < .35 ? 'bait' : !inHours(sp.hours, this.hour) ? 'hours' : 'left'; b.refused = true; this.say('refuse', { fish:f, why }); }
+      if (this.fish.includes(f) && f.state === 'swim' && !f.wary) { const why = f.mind === b && !f.wants && tempted(sp, f.data.size, b.kind) < .7 ? (b.kind === 'worm' && sp.bait.worm >= .3 ? 'big' : 'bait') : !this.feeds(sp) ? 'hours' : 'left'; b.refused = true; this.say('refuse', { fish:f, why }); }
     }
     if (b) { b.t += dt; b.move = Math.max(0, b.move - dt * .9); }
     for (const f of [...this.fish]) {
@@ -76,11 +78,12 @@ export class Lake {
         else { this.swim(f, f.goal.x, f.goal.z, f.pace, 1.3, dt); if (this.spot.flow && Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .9) f.rest = 4 + r() * 8; }
         // does it notice the bait?
         if (b && !b.by && !f.wary && b.t > .6) {
-          const love = sp.bait[b.kind], d = Math.hypot(b.x - f.x, b.z - f.z);
-          const lure = b.kind === 'minnow' ? .5 + 1.3 * b.move : 1 - .55 * b.move; // hunters want it moving, the rest want it still
-          const see = (3.4 + 2.2 * (b.kind === 'minnow' ? b.move : 0)) * (f.looked < 0 ? 1.35 : 1);
-          const hungry = inHours(sp.hours, this.hour) ? 1 : .45;
-          if (d < see && love > 0 && r() < love * lure * hungry * (f.looked < 0 ? 1.1 : .42) * dt) { b.by = f; f.state = 'come'; f.looked = 0; this.say('notice', { fish:f }); }
+          const love = keen(sp, f.data.size, b.kind), dear = adores(sp, b.kind), d = Math.hypot(b.x - f.x, b.z - f.z);
+          const lure = b.kind === 'minnow' ? .5 + 1.3 * b.move : b.kind === 'fly' ? (b.move < .1 ? 1.2 : .2) : 1 - .55 * b.move; // hunters want it moving, the rest want it still
+          const see = (3.4 + 2.2 * (b.kind === 'minnow' ? b.move : 0)) * (f.looked < 0 ? 1.35 : 1) * (dear ? 1.4 : 1);
+          const hungry = this.feeds(sp) ? 1 : .45;
+          if (d < see && f.mind !== b) { f.mind = b; f.wants = r() < tempted(sp, f.data.size, b.kind); }
+          if (d < see && f.wants && r() < love * lure * hungry * (dear ? 1.5 : 1) * (f.looked < 0 ? 1.1 : .42) * dt) { b.by = f; f.state = 'come'; f.looked = 0; this.say('notice', { fish:f }); }
         }
       } else if (f.state === 'come') {
         if (!b) { f.state = 'swim'; continue; }
@@ -112,7 +115,7 @@ export class Lake {
   }
   // swap tired-hours fish for the ones that feed now, out at the edges, a little at a time
   turnover() {
-    const off = this.fish.filter(f => f.state === 'swim' && !inHours(byId[f.data.sp].hours, this.hour));
+    const off = this.fish.filter(f => f.state === 'swim' && !this.feeds(byId[f.data.sp]));
     if (off.length) { this.remove(off[Math.floor(this.rnd() * off.length)]); this.add(); }
   }
 }

@@ -112,4 +112,5 @@ export const history: HistoryEntry[] = [
   // ---------- January 2027 ----------
   { date: "2027-01-01", kind: "launch", game: "stillwater", builtWith: "Claude Opus 5.6", title: "Stillwater", note: "A calm 3D fishing game: cast to fish you can see, win the fight on the line, and build your own lake where visitors pay to fish. There is no music, just birds, frogs, crickets and water, and the sounds were tuned one by one by ear." },
   { date: "2027-01-01", kind: "update", game: "stillwater", title: "Stillwater: biggest fish records", note: "The Leaderboard page now shows the five biggest fish of each kind and who caught them, for all time and for this week. In the game, the Fish book shows your own biggest of each." },
+  { date: "2027-01-01", kind: "update", game: "stillwater", title: "Stillwater: something new each day", note: "A fish of the day, three small goals, and eight keepsakes to earn for your lake, which you can now name and hang your biggest catches at. Every shadow has its own fish's shape, and the right bait finally matters." },
 ];

@@ -125,3 +125,17 @@ export function buildFish(data, small = false) { // small: lighter skin and few 
   G.userData = { U, dispose() { G.traverse(o => { if (o.isMesh) { o.geometry.dispose(); if (o.material.map && o.material !== fm && o.material !== dm) o.material.map.dispose(); o.material.bumpMap?.dispose(); o.material.dispose(); } }); } };
   return G;
 }
+
+// Half the width of each kind's shadow from nose to tail, with the notch of the tail in the second channel. One row a kind, for the water.
+export const SHAPE_W = 128;
+export function shadowShapes(ids) {
+  const d = new Uint8Array(SHAPE_W * ids.length * 4), bump = (t, a, b) => t > a && t < b ? Math.sin((t - a) / (b - a) * Math.PI) : 0;
+  ids.forEach((id, row) => { const k = LOOK[id], tl = k.tail[1], th = k.tail[2], cut = k.tail[3], end = 1 - tl * .9;
+    for (let i = 0; i < SHAPE_W; i++) { const t = (i / (SHAPE_W - 1) - .03) / .94, u = clamp(t / end); // t runs from nose to tail tip
+      let w = t < end ? Math.max((curve(k.top, u) + curve(k.bot, u)) * .5, curve(k.wide, u) * (k.barbels === 3 ? 1.35 : 1)) * 1.06 : 0, hole = 0;
+      for (const f of [...k.dorsal, k.anal]) w += bump(u, f[0], f[1]) * f[2] * .22; // fins show a little
+      w += bump(u, .2, .5) * k.pec[0] * .16; w *= Math.sqrt(clamp(t / .07)); // a round nose
+      if (t >= end - .03) { const q = clamp((t - end + .03) / (tl * .9 + .03)); w = Math.max(w, (curve(k.top, 1) + curve(k.bot, 1)) * .5 + (th - .035) * Math.pow(q, .8)); hole = Math.max(0, (q - (1 - cut * 1.6)) / (cut * 1.6)) * th * .8; }
+      const o = (row * SHAPE_W + i) * 4; d[o] = clamp(w / .4) * 255; d[o + 1] = clamp(hole / .4) * 255; d[o + 3] = 255; } });
+  return d;
+}

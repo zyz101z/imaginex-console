@@ -1,6 +1,11 @@
 // The lake surface: a real mirror of the scene, bent by waves, with depth, rings, fish shapes and sun glitter.
 import * as THREE from 'three';
 import { fbm, noise } from './util.mjs';
+import { SPECIES } from './data.mjs';
+import { shadowShapes, SHAPE_W } from './fishmodel.mjs';
+const KINDS = SPECIES.map(s => s.id); let shapeT = null;
+export const shapeOf = id => Math.max(0, KINDS.indexOf(id));
+const shapes = () => { if (!shapeT) { shapeT = new THREE.DataTexture(shadowShapes(KINDS), SHAPE_W, KINDS.length); shapeT.magFilter = shapeT.minFilter = THREE.LinearFilter; shapeT.needsUpdate = true; } return shapeT; };
 export const FISH = 12, RINGS = 20;
 function waveTexture(n = 256) { // slope in r,g and height in b, tiling
   const H = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) H[y * n + x] = fbm(x / n * 8, y / n * 8, 3, 8);
@@ -15,10 +20,10 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
   const rt = new THREE.WebGLRenderTarget(512, 512, { type:THREE.HalfFloatType, samples:0 });
   const U = { refl:{ value:rt.texture }, M:{ value:new THREE.Matrix4() }, waves:{ value:waveTexture() }, depthT:{ value:depth }, time:{ value:0 }, size:{ value:size }, cz:{ value:cz },
     sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
-    fish:{ value:[...Array(FISH)].map(() => new THREE.Vector4(0, 999, 0, 0)) }, fishA:{ value:[...Array(FISH)].map(() => new THREE.Vector4()) }, rings:{ value:[...Array(RINGS)].map(() => new THREE.Vector4(0, 0, -99, 0)) } };
+    shapeT:{ value:shapes() }, fish:{ value:[...Array(FISH)].map(() => new THREE.Vector4(0, 999, 0, 0)) }, fishA:{ value:[...Array(FISH)].map(() => new THREE.Vector4()) }, rings:{ value:[...Array(RINGS)].map(() => new THREE.Vector4(0, 0, -99, 0)) } };
   const mat = new THREE.ShaderMaterial({ transparent:true, uniforms:U,
     vertexShader:`uniform mat4 M; varying vec4 rp; varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; rp = M * p; gl_Position = projectionMatrix * viewMatrix * p; }`,
-    fragmentShader:`uniform sampler2D refl, waves, depthT; uniform float time, size, cz, fogD, wind, clear, flow; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
+    fragmentShader:`uniform sampler2D refl, waves, depthT, shapeT; uniform float time, size, cz, fogD, wind, clear, flow; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
       uniform vec4 fish[${FISH}]; uniform vec4 fishA[${FISH}]; uniform vec4 rings[${RINGS}]; varying vec4 rp; varying vec3 w;
       vec3 W(vec2 p){ vec3 t = texture2D(waves, p).xyz; return vec3((t.xy - .502) * 2., t.z); }
       void main(){
@@ -38,8 +43,8 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
         for (int i = 0; i < ${FISH}; i++) { vec4 f = fish[i]; vec2 v = q - f.xy; v -= away*dot(v, away)*fat; if (f.w > 0. && dot(v, v) < f.w*f.w*1.3) {
           float co = cos(f.z), si = sin(f.z); vec2 l = vec2(co*v.x + si*v.y, -si*v.x + co*v.y) / f.w; // nose at +x
           l.y += sin(l.x*5. + fishA[i].y) * .06 * (.55 - l.x);
-          float t = (l.x + .5); float body = .135*sqrt(max(0., t*1.15 - .12))*sqrt(max(0., 1.02 - t))*2.; float tail = (t < .2) ? .13*(1. - t/.2)+.02 : 0.;
-          float dd = abs(l.y) - max(body, tail); m = max(m, fishA[i].x * (1. - smoothstep(-.02, .05, dd)) * step(-.52, l.x) * step(l.x, .52)); } }
+          vec2 k = texture2D(shapeT, vec2(.5 - l.x, (fishA[i].z + .5)/float(${KINDS.length}))).rg * .4; // the real outline of its kind
+          float dd = max(abs(l.y) - k.x + .09*(1. - smoothstep(.002, .022, k.x)), /* no body here, so no soft edge either: it drew a spike on the nose */ k.y > .004 ? k.y - abs(l.y) : -1.); m = max(m, fishA[i].x * (1. - smoothstep(-.035, .05, dd)) * step(-.52, l.x) * step(l.x, .52)); } }
         float ndv = max(dot(N, V), 0.); float F = .025 + .9 * pow(1. - ndv, 4.2); F = min(F, .74) * mix(.72, 1., smoothstep(8., 40., dist));
         vec2 uv = rp.xy/rp.w; vec3 R = texture2D(refl, clamp(uv + s*vec2(.55, .9) * (1. + 2./max(1., dist*.1)), .002, .998)).rgb;
         float dd = 1. - exp(-max(depth, 0.)*.62); vec3 body = mix(shal, deep, dd);

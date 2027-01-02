@@ -8,7 +8,7 @@ export function makeOrder(spots, rate, rnd = Math.random, last = '') {
   return { who:BUYERS[Math.floor(rnd() * BUYERS.length)], sp:sp.id, n:sp.rarity >= 14 ? 2 + Math.floor(rnd() * 2) : 1, times:sp.rarity >= 14 ? 4 : 5, extra:Math.round(rate * 1.5), left:STAY };
 }
 export const wants = (m, f) => !!m.order && m.order.sp === f.sp;
-export const price = (m, f) => wants(m, f) ? f.value * m.order.times + m.order.extra : f.value; // the extra keeps a sale worth it once the lake earns a lot
+export const price = (m, f) => (wants(m, f) ? f.value * m.order.times + (m.order.n > 1 ? 0 : m.order.extra) : f.value) + (m.star === f.sp ? f.value : 0); // the fish of the day is worth its price once more; // the extra, paid once with the last fish of the order, keeps it worth it once the lake earns a lot
 export function sell(m, f) { const p = price(m, f), o = m.order; if (wants(m, f) && --o.n <= 0) { m.last = o.sp; m.order = null; m.t = 0; m.done++; } return p; }
 export function tick(m, min, spots, rate, landed, rnd = Math.random) { // returns a new order, if one came in
   if (m.order) { if ((m.order.left -= min) <= 0) { m.last = m.order.sp; m.order = null; m.t = 0; } return null; }

@@ -62,3 +62,17 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - `src/records.mjs` sends each landed fish; unsent ones wait in `save.out`. Site side: `src/app/api/stillwater/route.ts`, `src/lib/stillwaterRecords.ts` (fish list + weight limits), `src/app/StillwaterRecords.tsx`, pictures in `fish/`.
 - New or resized fish: update the list in `stillwaterRecords.ts`; `node --experimental-strip-types test/records.test.mjs` fails if they differ.
 - Only the landed weight counts (fish grown in your own lake do not). Ties go to the earlier catch.
+
+## Something new each day, and more for your lake (2027-01-01, owner picked 1 and 3; a big lake with a boat comes later)
+- `src/daily.mjs` (rules, `test/daily.test.mjs`): the date picks a fish of the day (bites at any hour, more of them about, sells for double, also on top of a buyer) and three goals, the same for everyone with the same water. Goals pay at once, all three give a keepsake: eight of them (`KEEPS` in `park.mjs`), then money. The day turns at the player's own midnight. No streaks, nothing lost by skipping. The lesson fish does not count. Hidden until the first fish is landed.
+- Shown in the Today button and panel, and one line on the title screen. Goals finished during a catch are cheered after the card closes (`cheer()`).
+- Lake name (20 letters) on the sign and as the heading. Saved only in the browser.
+- Trophy board (`hang()` in `parkview.mjs`): your biggest of a kind from the Fish book, three places, six with the lodge. It copies the record, so no fish is used up, and a new record replaces the old one. Each adds 1 to 5% to what visitors pay, a legend 8%.
+- Wishes of guests: added trophy, three of a kind, a decoration, and the trophy board to the three that were there.
+- Buyers (owner, after selling 3 bass in a row: too much money): the 1.5 minutes of lake income is now paid once, with the last fish of an order, not with every fish.
+
+## Baits that matter, shadows you can read, tips that stay (2027-01-01, owner asked for all three)
+- The shadow is a real fish, chosen before the cast. Bait only decides whether it comes. Each fish makes up its mind once a cast (`tempted()` in `data.mjs`), instead of rolling every moment, which made every bait work on everything.
+- Worm: nearly anything, slowly; kinds that prefer something else refuse it as they grow. Bread: carp and bluegill, from further off. Minnow: hunters, the big ones most; tap to dart. Fly: trout and grayling, only while it drifts. Who likes it is written on each button. Legends are exempt from the size rule.
+- Shadows use each kind's own outline (`shadowShapes()` in `fishmodel.mjs`, a small texture read by the water), just as soft as before.
+- The words by the ring stay on for good; the Tips button at the top turns them off. The long sentences at the bottom still stop after the first fish.
