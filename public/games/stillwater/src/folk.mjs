@@ -16,8 +16,8 @@ const ORDER = ['Hips', 'Spine02', 'Spine01', 'Spine', 'neck', 'Head', 'LeftShoul
 const NEXT = { LeftArm:'LeftForeArm', LeftForeArm:'LeftHand', RightArm:'RightForeArm', RightForeArm:'RightHand', LeftUpLeg:'LeftLeg', LeftLeg:'LeftFoot', RightUpLeg:'RightLeg', RightLeg:'RightFoot' };
 const q1 = Q(), q2 = Q(), v1 = V(), v2 = V(), X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
-export function makePerson(used, rnd = Math.random, grown = false) {
-  const count = k => used.filter(u => u === k).length, look = Object.keys(cast).filter(n => !grown || !WHO[n].kid).sort(() => rnd() - .5).sort((a, b) => count(a) - count(b))[0], c = cast[look], who = WHO[look];
+export function makePerson(used, rnd = Math.random, grown = false, face = '', not = []) { // face: this very one. not: faces that belong to somebody you know
+  const count = k => used.filter(u => u === k).length, look = cast[face] ? face : Object.keys(cast).filter(n => (!grown || !WHO[n].kid) && !not.includes(n)).sort(() => rnd() - .5).sort((a, b) => count(a) - count(b))[0], c = cast[look], who = WHO[look];
   const body = clone(c.scene), skel = []; body.traverse(o => { if (o.isMesh) { o.material = c.skin; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; skel.push(o.skeleton); } });
   // where every bone rests, measured in the character's own space
   body.updateMatrixWorld(true); const B = {}; body.traverse(o => { if (o.isBone) B[o.name] = o; });

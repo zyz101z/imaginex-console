@@ -140,3 +140,18 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - `src/photo.mjs` judges: size 40, place 26, moment 19, light 15. Partly out of the picture is never more than 3 stars. An animal showing its back scores a low moment. It always says what would help most.
 - The best picture of each animal is kept (`save.photos` holds the stars, the pictures are in `stillwater_photos_v1`, about 40 KB each). It shows in the Fish book under Wildlife, on the Picture board you can place at your lake (+6%, free once you have a picture), and 4 or 5 stars can make the Gazette.
 - The animal waits while you look at the picture you just took.
+
+## The silver wolf, the steamer's story and treasure (built 2027-01-02, owner: "Let's do 2 and I also like the idea of the old steamers story. and treasure as long as the treasure is rare"; published 2027-01-02)
+- **Wolf** (`src/wolf.mjs` rules, `makeWolf` in `beasts.mjs`, `prowl()` in `kin.mjs`): only at Lantern Lake and only between 7:30 PM and 6 AM. First visit after 80 to 140 seconds of dark, later ones 15 to 30 minutes of dark apart (`save.wolfWait` keeps the count between visits to the game). It never starts while a fish is on. It comes out of the trees on the side you are not facing, stops about 18 m away in front of you (or of the middle pane of the cabin window), looks, howls once or twice, and trots off. Three times in ten it has a mate. The howl is very soft (a third of the owl) with a fainter answer. The model is the owner's own file, packed by `tools/wolf.py`; it has no movements, and a neck bone was added. The camera works at Lantern Lake too, also through the window.
+- **The Marigold** (`src/finds.mjs`): six pieces in a fixed order, a star on the chart for the next one, and 3 landed fish between them. Nobody was hurt: all 43 and the dog got home. It explains Lantern Lake's name and The Admiral. Do not make it sadder.
+- **Treasure**: six one-time things. First after 12 to 20 minutes on Farwater, then 30 to 55 minutes apart, never on the chart. It pays no coins. After six there are no more.
+- Stop beside the glint (9.5 m) and press Pull it up (E). Fish book has a Farwater finds page (`findsPage`). Table of finds (`finds` in `park.mjs`) goes on your lake from Build and pays 7. The Gazette reports the bell, the logbook and each treasure.
+- `test/finds.test.mjs` covers rarity, order, reachable places and damaged saves. Objects are drawn in code (`src/findsview.mjs`).
+
+## Only one of each legend (built 2027-01-02, owner asked after two of the same were caught; published 2027-01-02)
+- `absent()` and `sold()` in `src/lake.mjs`. In your lake or on the catch card: not in the wild. Sold or swapped out: it is back in the wild after 12 more landed fish (`save.left`). Saves that already hold two keep both.
+
+## Regulars and feeding (built 2027-01-02, owner picked both; published 2027-01-02)
+- **Regulars** (`src/regulars.mjs`: words and rules): Old Hobb, Juniper, Wendell, Mr. Pell, Captain Rusk. Five parts each, at least 10 minutes apart; some parts wait for something at your lake (shown as "Would like"), never with a deadline. One regular at a time, a name label over them (`#hello`), and the talk panel (`#reg`, `meet()`). Juniper draws your real fish (`crayon()`). The last part brings a present (`GIFTS` in `park.mjs`, 5% each) and a Gazette story. Their faces are kept for them (`guests.not`). Captain Rusk needs Farwater and the steamer's story.
+- **Feeding**: Feed button at My lake, then click the water. Free, never needed, no penalty. Fish come up (`toss`, `dine` in `parkview.mjs`), named ones and legends always, legends last. A meal is 5 minutes of growing, at most once in 20 minutes for each fish (`Pk.feed`).
+- `test/regulars.test.mjs`.

@@ -6,7 +6,12 @@ export const SINK = 1.3, REACH = 2; // metres a second, and how far above or bel
 const TAU = Math.PI * 2;
 const turn = (a, b, m) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-m, Math.min(m, d)); };
 
+// There is only one of each legend. Kept in your lake, it is not out in the wild; sold, it slips away and swims home, and shows itself again some fish later.
+export const HOME = 12; // fish to land first
+export const sold = (save, f) => { if (byId[f?.sp]?.legend) (save.left ||= {})[f.sp] = save.landed || 0; };
+export const absent = (save, id) => save.hand?.sp === id || save.lake.fish.some(f => f.sp === id) || Number.isFinite(save.left?.[id]) && save.landed >= save.left[id] && save.landed - save.left[id] < HOME;
 export class Lake {
+  static absent = () => false; // the game tells us which legends are not in the wild
   constructor(rnd = Math.random, hour = 6.5, spot = 'lake', star = '', local = null) { // local: the water round an anchored boat (voyage.mjs)
     this.spot = SPOTS[spot]; this.zones = this.spot.zones; this.kinds = speciesAt(spot);
     this.rnd = rnd; this.hour = hour; this.star = star; // the fish of the day: more of them, hungry at any hour
@@ -19,7 +24,7 @@ export class Lake {
   pickSpecies() {
     const list = this.kinds.map(s => {
       let w = (s.id === this.star ? Math.max(s.rarity, 14) * 2 : s.rarity) * (this.feeds(s) ? 1 : s.legend ? 0 : .18);
-      if (s.legend && this.fish.some(f => byId[f.data.sp].legend)) w = 0;
+      if (s.legend && (Lake.absent(s.id) || this.fish.some(f => byId[f.data.sp].legend))) w = 0;
       return [s, w * Math.pow(.6, this.fish.filter(f => f.data.sp === s.id).length)];
     });
     let n = this.rnd() * list.reduce((a, b) => a + b[1], 0);

@@ -45,6 +45,8 @@ export const CALLS = {
   geese(c, to, t) { for (let i = 0; i < 17; i++) { const f = R(390, 520), k = Math.sin(Math.PI * (i + .7) / 18); note(c, to, t, [[0, f], [.07, f * 1.5], [.24, f * 1.3]], k * R(.25, .5), { type:'sawtooth', up:.02, down:.1, vib:12, vr:55 }); t += R(.2, .75); } },
   loon(c, to, t) { const f = R(560, 640), k = R(1.36, 1.5); note(c, to, t, [[0, f], [.35, f * 1.02], [.6, f * k], [1.7, f * k * 1.01], [2, f * 1.05], [2.5, f]], .8, { up:.25, down:.5, over:.14 }); if (Math.random() < .2) note(c, to, t + 3.3, [[0, f], [.3, f * 1.02], [.5, f * k], [1.2, f * k * 1.16], [2, f * k], [2.4, f * 1.06]], .7, { up:.2, down:.5, over:.14 }); },
   owl(c, to, t) { const f = R(300, 350); for (const [at, d, g] of [[0, .22, .6], [.36, .14, .5], [.62, .14, .5], [1.05, .5, 1], [1.85, .55, .8]]) note(c, to, t + at, [[0, f * .95], [d * .4, f * 1.04], [d, f * .92]], g, { up:.06, down:.12, over:.1 }); },
+  // a wolf a good way off: up, hold, and slowly down again. Only when one is there to sing (wolf.mjs)
+  wolf(c, to, t) { const f = R(415, 455); note(c, to, t, [[0, f * .62], [.45, f * .9], [.95, f], [2.3, f * 1.015], [3.1, f * .96], [3.7, f * .8], [4.3, f * .6]], .8, { up:.5, down:1.3, vib:3.5, vr:4.6, over:.16 }); },
   peeper(c, to, t) { const f = R(2650, 3050), n = 3 + Math.floor(R(0, 7)), gap = R(.75, 1.1); for (let i = 0; i < n; i++) { note(c, to, t, [[0, f], [.13, f * 1.07]], .5, { up:.03, down:.05 }); t += gap * R(.96, 1.04); } },
   drip(c, to, t) { const f = R(520, 940); note(c, to, t, [[0, f], [.03, f * .8], [.09, f * 1.35]], .8, { up:.004, down:.05 }); },
   lap(c, to, t, B) { const n = 1 + Math.floor(R(0, 2.6)); for (let i = 0; i < n; i++) { const k = 1 - i * .28, d = R(.7, 1.1); puff(c, to, t, B, R(380, 520), d, 1.3 * k, .8, R(.16, .26)); puff(c, to, t + .1, B, R(1100, 1500), d * .6, .35 * k, .7, .14); for (let j = 0; j < 3; j++) { const f = R(330, 620); note(c, to, t + R(.12, .5), [[0, f], [.07, f * R(1.15, 1.4)]], .16 * k, { up:.02, down:.04 }); } t += R(.75, 1.25); } },
@@ -53,7 +55,7 @@ export const CALLS = {
     for (const [at, f, d, g, up] of [[0, 3800, .34, .8, .018], [.03, 2100, .5, .75, .035], [.09, 5200, .6, .4, .05], [.14, 1500, .55, .4, .07], [.26, 3000, .7, .25, .09]]) puff(c, to, t + at * R(.8, 1.2), B, f * R(.9, 1.1), d, g, .6, up);
     for (let i = 0; i < 30; i++) { const k = (i / 30) ** 1.3, at = .1 + k * 1.15 + R(0, .05), f = R(750, 2600), d = R(.018, .05); note(c, to, t + at, [[0, f], [d, f * R(1.1, 1.5)]], R(.05, .24) * (1 - k * .75), { up:.003, down:d * .7 }); if (i % 3 === 0) puff(c, to, t + at, B, R(3500, 6500), .05, .2 * (1 - k * .7), 1.5, .003); } },
 };
-export const LOUD = { robin:.032, chickadee:.03, sparrow:.026, warbler:.02, thrush:.04, woodpecker:.05, geese:.04, loon:.012, owl:.06, peeper:.02, drip:.026, lap:.04, jump:.12 };
+export const LOUD = { robin:.032, chickadee:.03, sparrow:.026, warbler:.02, thrush:.04, woodpecker:.05, geese:.04, loon:.012, owl:.06, wolf:.02, peeper:.02, drip:.026, lap:.04, jump:.12 };
 
 // ---- the steady sounds, made once: each is a few seconds that loop without a seam
 const buffer = (c, sec, make) => { const n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) make(b.getChannelData(k), n, c.sampleRate, k); return b; };

@@ -12,6 +12,7 @@ export const ANIMALS = [
   { id:'bear', name:'Grizzly bear', place:'shore', when:[9, 7, 10, 2], shy:16, pace:.9, run:6, hint:'Something big is moving on the shore', seen:'A grizzly bear is fishing too', note:'Sometimes brings a cub. Stay in the boat' },
   { id:'moose', name:'Moose', place:'bay', when:[30, 16, 28, 6], shy:12, pace:.8, run:3.2, hint:'Something very big is standing in the reeds', seen:'A moose, up to its knees in Reed Bay', note:'Only in Reed Bay, where the water plants are' },
   { id:'stag', name:'The white stag', place:'shore', when:[1, 0, .4, .8], shy:15, pace:.8, run:8, hint:'Something pale is standing by the water', seen:'The white stag. Hardly anyone has ever seen it', note:'Only in the half dark, and more often in fog' },
+  { id:'wolf', name:'Silver wolf', place:'ice', when:[0, 0, 0, 0], shy:0, pace:3, run:3, hint:'Something is out on the ice', seen:'A wolf has come out of the trees to look at you', note:'Only at Lantern Lake, only in the dark. Sometimes it sings' }, // wolf.mjs has its rules
 ];
 export const animal = Object.fromEntries(ANIMALS.map(a => [a.id, a]));
 const part = h => h >= 4.5 && h < 8 ? 0 : h >= 8 && h < 17 ? 1 : h >= 17 && h < 20.5 ? 2 : 3;

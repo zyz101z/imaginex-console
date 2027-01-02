@@ -47,8 +47,11 @@ export const KEEPS = [
   { id:'gnome', name:'Fishing gnome', pays:4 }, { id:'owl', name:'Carved owl', pays:4 }, { id:'sundial', name:'Sundial', pays:4 }, { id:'hare', name:'Hedge hare', pays:4 },
   { id:'vane', name:'Weather vane', pays:4 }, { id:'lantern', name:'Stone lantern', pays:4 }, { id:'lights', name:'Floating lights', pays:4, water:true }, { id:'decoys', name:'Painted ducks', pays:4, water:true },
 ];
+// presents from the regulars, one at the end of each story (regulars.mjs)
+export const GIFTS = [{ id:'chair', name:'Hobb’s old chair', pays:5 }, { id:'easel', name:'Juniper’s easel', pays:5 }, { id:'boot', name:'Wendell’s boots', pays:5 }, { id:'birdbath', name:'Mr. Pell’s birdbath', pays:5 }, { id:'wheel', name:'Captain Rusk’s wheel', pays:5 }];
 // golden statues: one for each kind whose three rare colors you have all found
 export const PHOTOS = { id:'photos', name:'Picture board', pays:6 }; // your own pictures of wild animals, there once you have taken one
+export const FINDS = { id:'finds', name:'Table of finds', pays:7 }; // what you have pulled up from Farwater (finds.mjs)
 export const RARE = ['golden', 'pearl', 'midnight'], PAIRS = SPECIES.filter(s => !s.legend);
 export const found = (book, sp) => RARE.filter(c => Object.hasOwn(book, sp) && book[sp].colors?.includes(c));
 export const rareCount = book => PAIRS.reduce((a, s) => a + found(book, s.id).length, 0);
@@ -56,7 +59,7 @@ export const statues = book => PAIRS.filter(s => found(book, s.id).length === 3)
 // fish born in your lake count too. Returns what was new, as [kind, color]
 export function tally(book, fish) { const out = []; for (const f of fish) if (RARE.includes(f.color) && Object.hasOwn(book, f.sp) && !found(book, f.sp).includes(f.color)) { (book[f.sp].colors ||= []).push(f.color); out.push([f.sp, f.color]); } return out; }
 const statue = id => { const s = typeof id === 'string' && id.startsWith('gold_') && PAIRS.find(s => s.id === id.slice(5)); return s ? { id, name:`Golden ${s.name}`, pays:4, sp:s.id } : undefined; };
-export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id) || (id === 'photos' ? PHOTOS : statue(id));
+export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id) || GIFTS.find(x => x.id === id) || (id === 'photos' ? PHOTOS : id === 'finds' ? FINDS : statue(id));
 // ---- the trophy wall: your biggest of a kind, hung for guests to admire. The fish itself is not used up.
 export const slots = l => l.built?.lodge ? 6 : 3;
 const sizeOf = w => { const [lo, , hi] = byId[w.sp].len; return Math.max(0, Math.min(1, (w.len - lo) / (hi - lo))); };
@@ -81,6 +84,9 @@ export function grow(l, min) {
     if (medal(f) !== was && !sp.legend) news.push({ type:'grew', fish:f, medal:medal(f) }); }
   return news;
 }
+// a meal: a little growing at once, for each fish at most every 20 minutes
+export const MEAL = 20 * 60e3;
+export function feed(l, f, now = Date.now()) { if (!l.fish.includes(f) || now - (Number.isFinite(f.fed) && f.fed <= now ? f.fed : 0) < MEAL) return []; f.fed = now; return grow({ fish:[f] }, 5); }
 export const pairs = l => { const n = {}; for (const f of l.fish) if (!byId[f.sp]?.legend) n[f.sp] = (n[f.sp] || 0) + 1; return Object.keys(n).filter(k => n[k] > 1); };
 export function breed(l, min, rnd = Math.random) {
   const p = pairs(l); if (!p.length || l.fish.length >= room(l) || rnd() > 1 - Math.exp(-min / 28 * Math.sqrt(p.length))) return null;

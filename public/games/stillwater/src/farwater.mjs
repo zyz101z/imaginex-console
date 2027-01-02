@@ -6,6 +6,7 @@ import { bigOut, bigDepth, HULL, ISLES, BAY, SPOTS, toLocal } from './data.mjs';
 import { JETTY, HOME, gullsOver } from './voyage.mjs';
 import { makeBoats } from './boats.mjs';
 import { makeBeasts } from './beasts.mjs';
+import { makeGlint } from './findsview.mjs';
 import { mountains, plantTrees, sway, place, blade, woodTex, breeze, rockGeos, rockMat, cabinModel } from './world.mjs';
 const [PINE, ROCK, WRECK, STONE] = ISLES, TAU = Math.PI * 2;
 export function bigHeight(x, z) {
@@ -70,7 +71,7 @@ export function makeFarwater(scene, q, renderer) {
   const puff = canvasTex(64, 64, x => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }), mist = [...Array(18)].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:puff, transparent:true, depthWrite:false, opacity:0 })); s.position.set((r() - .5) * 110, 1.2 + r(), -22 - r() * 60); s.scale.set(26 + r() * 22, 3.5 + r() * 3, 1); s.userData.v = .3 + r() * .4; s.layers.set(1); scene.add(s); return s; });
   const boat = makeBoats(scene, { wood, dark, red, iron, brass, add, box, rod });
   const beasts = makeBeasts(G, bigHeight); beasts.warm();
-  const api = { G, boat, beasts, voyage:null, open(x, z, rad) { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b, s] of solid.get(cellOf(x + i * 6, z + j * 6)) || []) if (Math.hypot(a - x, b - z) < s + rad * .6) return false; return true; }, // the boat stands still; everything else comes to her
+  const api = { G, boat, beasts, glint:makeGlint(G), voyage:null, open(x, z, rad) { for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (const [a, b, s] of solid.get(cellOf(x + i * 6, z + j * 6)) || []) if (Math.hypot(a - x, b - z) < s + rad * .6) return false; return true; }, // the boat stands still; everything else comes to her
     frame() { G.rotation.y = -HULL.h; const c = Math.cos(HULL.h), s = Math.sin(HULL.h); G.position.set(-(HULL.x * c - HULL.z * s), 0, -(HULL.x * s + HULL.z * c)); G.updateMatrixWorld(true); },
     update(t, dt, sky) { breeze(t, sky); const V = api.voyage, n = sky.night, dusk = clamp(n + (sky.hour > 18.4 || sky.hour < 6 ? .6 : 0)), dim = Math.max(dusk, FOG.value * .8);
       house.win.emissiveIntensity = .25 + dusk * 3; jl.intensity = dusk * 30; glass.emissiveIntensity = .2 + dim * 5; beams.rotation.y = t * .42; beams.userData.m.uniforms.on.value = dim; beams.visible = dim > .05; boat.update(t, V, dusk);
@@ -85,7 +86,8 @@ export function makeChart(cv) {
   const W = cv.width, H = cv.height, S = W / 580, X = x => W / 2 + (x + 12) * S, Y = z => H / 2 + z * S, base = document.createElement('canvas'); base.width = W; base.height = H; const x = base.getContext('2d'), im = x.createImageData(W, H);
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const a = (i - W / 2) / S - 12, b = (j - H / 2) / S, d = bigDepth(a, b), o = (j * W + i) * 4, land = bigOut(a, b) > 0, k = Math.floor(d / 2.8) / 4.6, edge = Math.abs(bigOut(a, b)) < 1.3; const c = edge ? [236, 224, 190] : land ? [74, 88, 62] : [lerp(120, 22, k), lerp(176, 74, k), lerp(176, 98, k)]; im.data.set([...c, land && !edge ? 205 : 245], o); } x.putImageData(im, 0, 0);
   x.font = `600 ${Math.round(H * .062)}px "Segoe UI",system-ui,sans-serif`; x.textAlign = 'center'; x.lineWidth = 4; x.lineJoin = 'round'; x.strokeStyle = 'rgba(8,26,28,.8)'; x.fillStyle = '#f6f1e4'; for (const [t, a, b] of [['Reed Bay', -160, 48], ['Pine Island', 58, -48], ['Lighthouse', -64, -104], ['Steamer', 150, 46], ['Home', JETTY.x + 8, JETTY.z + 22]]) { x.strokeText(t, X(a), Y(b)); x.fillText(t, X(a), Y(b)); }
-  const c = cv.getContext('2d'); return { draw(V, t, finder) { c.clearRect(0, 0, W, H); c.drawImage(base, 0, 0); const bx = X(HULL.x), by = Y(HULL.z); c.beginPath(); c.arc(bx, by, finder * S, 0, 7); c.fillStyle = 'rgba(244,236,212,.1)'; c.fill(); c.strokeStyle = 'rgba(244,236,212,.45)'; c.lineWidth = 1.5; c.stroke();
+  const c = cv.getContext('2d'); return { draw(V, t, finder, star) { c.clearRect(0, 0, W, H); c.drawImage(base, 0, 0); const bx = X(HULL.x), by = Y(HULL.z); c.beginPath(); c.arc(bx, by, finder * S, 0, 7); c.fillStyle = 'rgba(244,236,212,.1)'; c.fill(); c.strokeStyle = 'rgba(244,236,212,.45)'; c.lineWidth = 1.5; c.stroke();
     for (const s of V.schools) { const d = V.away(s); if (d > finder) continue; const r = (4.5 + Math.sin(t * 4) * .8) * W / 440; c.beginPath(); c.ellipse(X(s.x), Y(s.z), r * 1.5, r, 0, 0, 7); c.fillStyle = '#ffc65a'; c.strokeStyle = '#2a1a04'; c.lineWidth = 2; c.fill(); c.stroke(); }
+    if (star) { const r = (15 + Math.sin(t * 2.4) * 2) * W / 440; c.save(); c.translate(X(star.x), Y(star.z)); c.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - Math.PI / 2, q = i % 2 ? r * .45 : r; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); c.fillStyle = '#fff3c4'; c.strokeStyle = '#2a1a04'; c.lineWidth = 2; c.fill(); c.stroke(); c.restore(); } // the next piece of the steamer's story
     c.save(); c.translate(bx, by); c.rotate(-HULL.h); c.scale(W / 440, W / 440); c.beginPath(); c.moveTo(0, -12); c.lineTo(7.5, 9); c.lineTo(0, 5); c.lineTo(-7.5, 9); c.closePath(); c.fillStyle = '#fff'; c.strokeStyle = '#0b2224'; c.lineWidth = 2.5; c.fill(); c.stroke(); c.restore(); } };
 }

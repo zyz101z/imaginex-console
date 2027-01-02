@@ -30,5 +30,6 @@ creakG = C.createGain(); creakG.gain.value = 0; creakG.connect(out); sing = [[1,
   strain(T) { if (!C) return; const k = Math.max(0, Math.min(1.15, (T - .6) / .45)), t = C.currentTime; creakG.gain.setTargetAtTime(k ** 1.2 * .95, t, .06); for (const [q, m] of sing) q.frequency.setTargetAtTime((820 + 1150 * k + Math.sin(t * 23) * 22 * k) * m, t, .05); if (k > .35 && t > fibre) { fibre = t + .1 + Math.random() * (.5 - .32 * k); this.burst(2600 + Math.random() * 2200, .02, .05 + .1 * k, 2.5); } },
   // place, hour, quiet (a fight is on), busy (waiting for a bite too); answers with who was heard
   ambient(dt, o) { return wild ? wild.update(Math.min(dt, .2), { ...o, place:where === 'pond' ? 'pond' : o.spot }) : []; },
+  cry(name, pan = 0, far = .5, at = 0) { if (wild) wild.call(name, pan, far, C.currentTime + .03 + at); },
   rest(v) { if (C) v ? C.suspend() : C.resume(); },
 };
