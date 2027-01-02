@@ -96,6 +96,8 @@ export const history: HistoryEntry[] = [
   { date: "2026-12-10", kind: "launch", game: "last-bastion", builtWith: "Claude Fable 5.2", title: "Last Bastion", note: "Fantasy tower defense: 20 levels, 10 towers, a hero and 5 bosses." },
   { date: "2026-12-11", kind: "update", game: "last-bastion", title: "Daily Challenge and two new heroes", note: "Plus boons, medals and a difficulty rework." },
   { date: "2026-12-12", kind: "update", game: "last-bastion", title: "Veteran towers and leaderboards", note: "Bosses retuned after playtests, a new sound engine and kill streaks." },
+  { date: "2026-12-13", kind: "update", game: "gridiron-gm", title: "A new front door, and it fits on a phone", note: "A proper title screen with a Quick Start, and a layout made for small screens. On 4th down you now make the real call, go for it, kick or punt, with the true odds in front of you." },
+  { date: "2026-12-13", kind: "update", game: "last-bastion", title: "A wide world map", note: "The campaign map fills in as you free each region, towers visibly grow as you upgrade them, and a new leaderboard counts campaign stars." },
   { date: "2026-12-13", kind: "platform", title: "Player feedback inbox", note: "Players can now tell us what they think." },
   { date: "2026-12-18", kind: "update", game: "gridiron-gm", title: "Difficulty levels and a halftime call", note: "Smarter trades and a defensive focus too." },
   { date: "2026-12-19", kind: "launch", game: "dugout-dynasty", builtWith: "Claude Fable 5.2", title: "Dugout Dynasty", note: "Retro arcade baseball where you pitch, bat, field and steal, then spend your winnings building a ball club up through six leagues." },
