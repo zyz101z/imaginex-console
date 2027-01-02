@@ -76,3 +76,10 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - Worm: nearly anything, slowly; kinds that prefer something else refuse it as they grow. Bread: carp and bluegill, from further off. Minnow: hunters, the big ones most; tap to dart. Fly: trout and grayling, only while it drifts. Who likes it is written on each button. Legends are exempt from the size rule.
 - Shadows use each kind's own outline (`shadowShapes()` in `fishmodel.mjs`, a small texture read by the water), just as soft as before.
 - The words by the ring stay on for good; the Tips button at the top turns them off. The long sentences at the bottom still stop after the first fish.
+
+## Bluestone Quarry (third place, built 2027-01-01, owner's pick over a golf course and a park)
+- `src/quarry.mjs` scenery (benches cut in pale stone, drowned crane, truck on the haul road, foreman's hut, spring, swallows by day); `quarryOut`, `quarryDepth`, `PIT` (14 m) in `data.mjs`. $2,500 on the Map. Eight kinds: crappie, cisco, koi, striped bass, char, lake trout, burbot, and the Old Foreman (legend, in the truck, at night).
+- New here: depth. Each kind has `deep:[from, to]`. The bait sinks at 1.3 m/s (`SINK`); a click stops it, holding reels in and lifts it. A fish only cares within 2 m (`REACH`) of its own depth, and hardly at all while the bait goes past. Stopping beside the fish: 89% bites, near the top 28%, on the floor 49%. Casting, strike and fight are unchanged.
+- Shadows get fainter and softer with depth. The gauge on the right shows the bait, the floor and fish within 5.5 m.
+- Sounds: the same birds, fewer, with owls and drips. No new steady sound, no loon, no laps.
+- Later ideas: golf course pond (lost balls to hook), the big lake with a boat (this depth system is ready for it), ice fishing.

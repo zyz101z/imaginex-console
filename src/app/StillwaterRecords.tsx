@@ -9,7 +9,7 @@ const weight = (kg: number) => {
   return lb < 1 ? `${(lb * 16).toFixed(1)} oz` : `${lb.toFixed(2)} lb`;
 };
 const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-const PLACES: [FishRow["at"], string][] = [["lake", "Stillwater"], ["river", "Cutbank River"]];
+const PLACES: [FishRow["at"], string][] = [["lake", "Stillwater"], ["river", "Cutbank River"], ["quarry", "Bluestone Quarry"]];
 
 export default function StillwaterRecords({ me }: { me?: string }) {
   const [data, setData] = useState<Records | null>(null);

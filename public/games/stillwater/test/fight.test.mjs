@@ -1,8 +1,8 @@
-// Plays thousands of fights with pretend players of different skill.  node test/fight.test.mjs [fights per cell] [lake|river|gear]
+// Plays thousands of fights with pretend players of different skill.  node test/fight.test.mjs [fights per cell] [lake|river|quarry|gear]
 import { speciesAt, SPOTS, byId, makeFish } from '../src/data.mjs';
 import { Fight, STEP } from '../src/fight.mjs';
 import { fightGear } from '../src/gear.mjs';
-const N = +process.argv[2] || 300, what = process.argv[3] || 'lake', spot = what === 'river' ? 'river' : 'lake', SPECIES = speciesAt(spot), LEG = spot === 'river' ? 'ironback' : 'moonjaw';
+const N = +process.argv[2] || 300, what = process.argv[3] || 'lake', spot = SPOTS[what] ? what : 'lake', SPECIES = speciesAt(spot), LEG = SPECIES.find(s => s.legend).id;
 const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 // each player sees the fight as it was `lag` seconds ago, and sometimes does the wrong thing for a moment
 const players = {
@@ -56,7 +56,7 @@ ok(SPECIES.slice(0, 2).every(s => res.beginner[s.id] > .6), 'a beginner lands th
 ok(SPECIES.every(s => res.expert[s.id] >= res.beginner[s.id]), 'skill always helps');
 ok(SPECIES.slice(2).every(s => res.masher[s.id] < .3), 'holding the button does not work past the small fish');
 ok(SPECIES.every(s => res.idle[s.id] < .02), 'doing nothing never lands a fish');
-ok(SPECIES.slice(spot === 'river' ? 5 : 4).every(s => res.tapper[s.id] < .45), 'tapping in a fixed rhythm does not beat the big fish');
-ok((k => len.nosteer[k] > len.expert[k] * 1.5 || res.nosteer[k] < res.expert[k] - .3)(spot === 'river' ? 'salmon' : 'pike'), 'pulling the other way is what beats a runner');
+ok(SPECIES.slice(spot === 'lake' ? 4 : 5).every(s => res.tapper[s.id] < .45), 'tapping in a fixed rhythm does not beat the big fish');
+ok((k => len.nosteer[k] > len.expert[k] * 1.5 || res.nosteer[k] < res.expert[k] - .3)({ lake:'pike', river:'salmon', quarry:'striper' }[spot]), 'pulling the other way is what beats a runner');
 ok(len.expert[SPECIES[0].id] < 22 && len.expert[LEG] > 42 && len.expert[LEG] < 130, 'small fish are quick, the legend takes a while');
 process.exit(bad ? 1 : 0);

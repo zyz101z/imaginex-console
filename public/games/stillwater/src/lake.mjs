@@ -1,6 +1,7 @@
 // The fish living in the lake: wandering, noticing a bait, nibbling, biting. Pure rules, no drawing.
 import { SPOTS, speciesAt, byId, inHours, makeFish, keen, adores, tempted } from './data.mjs';
 export const COUNT = 11, MIN_CAST = 5, MAX_CAST = 31;
+export const SINK = 1.3, REACH = 2; // metres a second, and how far above or below itself a fish bothers to look
 const TAU = Math.PI * 2;
 const turn = (a, b, m) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-m, Math.min(m, d)); };
 
@@ -29,15 +30,22 @@ export class Lake {
     const zone = sp.zones[Math.floor(r() * sp.zones.length)], z = this.zones[zone], a = r() * TAU, d = Math.sqrt(r()) * z.r;
     const f = { id:++this.n, data:makeFish(sp, r), zone, x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d, head:r() * TAU,
       v:.3, goal:null, state:'swim', t:0, show:seen ? 1 : 0, rise:4 + r() * 14, wary:0, looked:0 };
+    if (this.spot.deep) f.y = f.home = this.level(f, sp.deep[0] + r() * (sp.deep[1] - sp.deep[0]));
     this.fish.push(f); return f;
   }
+  // ---- deep water: fish keep to their own depth, and the bait sinks until you stop it
+  level(f, y) { return Math.max(.5, Math.min(y, this.spot.deep(f.x, f.z) - .3)); }
+  floor() { return Math.max(.5, this.spot.deep(this.bait.x, this.bait.z) - .25); }
+  hold() { const b = this.bait; if (!b?.sink) return false; b.sink = false; b.t = Math.min(b.t, 1); this.say('held', { y:b.y }); return true; }
+  raise(m) { const b = this.bait; if (b && this.spot.deep) { b.sink = false; b.y = Math.max(.5, b.y - m); } }
+  near(f, b, by = REACH) { return !this.spot.deep || Math.abs(f.y - b.y) < by; }
   remove(f) { const i = this.fish.indexOf(f); if (i >= 0) this.fish.splice(i, 1); if (this.bait?.by === f) this.bait.by = null; }
   cast(x, z, kind) {
-    this.bait = { x, z, kind, by:null, move:0, t:0 };
+    this.bait = { x, z, kind, by:null, move:0, t:0, ...(this.spot.deep ? { y:.4, sink:true } : {}) };
     let good = null;
     for (const f of this.fish) {
       const d = Math.hypot(f.x - x, f.z - z), L = f.data.len / 100;
-      if (d < .75 + L * .35) { this.flee(f); this.say('scared', { fish:f }); }
+      if (d < .75 + L * .35 && !(f.y > 2.5)) { this.flee(f); this.say('scared', { fish:f }); }
       else if (d < 2.6 + L * .5) { f.looked = -1; good = f; } // landed right in front of it
     }
     if (good) { this.say('goodcast', { fish:good }); this.bait.good = good; }
@@ -63,25 +71,27 @@ export class Lake {
       const [fx, fz] = this.spot.flow(b.x, b.z), busy = b.by && b.by.state !== 'come', k = dt * (busy ? .35 : 1);
       b.x += fx * k; b.z += fz * k; if (busy || (b.by && Math.hypot(b.by.x - b.x, b.by.z - b.z) < 1.5)) { b.by.x += fx * k; b.by.z += fz * k; } // close in, the fish rides the same water, or it could never catch up
     }
-    if (b?.good && !b.by && b.t > 4.5) { // it saw the bait and did not want it: say why
+    if (b && this.spot.deep) { const lo = this.floor(); if (b.sink && !b.by) { b.y += SINK * dt; if (b.y >= lo) { b.y = lo; b.sink = false; b.t = Math.min(b.t, 1); this.say('floor'); } } else if (b.y > lo) b.y = lo; }
+    if (b?.good && !b.by && !b.sink && b.t > 4.5) { // it saw the bait and did not want it: say why
       const f = b.good, sp = byId[f.data.sp]; b.good = null;
-      if (this.fish.includes(f) && f.state === 'swim' && !f.wary) { const why = f.mind === b && !f.wants && tempted(sp, f.data.size, b.kind) < .7 ? (b.kind === 'worm' && sp.bait.worm >= .3 ? 'big' : 'bait') : !this.feeds(sp) ? 'hours' : 'left'; b.refused = true; this.say('refuse', { fish:f, why }); }
+      if (this.fish.includes(f) && f.state === 'swim' && !f.wary) { const why = !this.near(f, b) ? (f.y > b.y ? 'below' : 'above') : f.mind === b && !f.wants && tempted(sp, f.data.size, b.kind) < .7 ? (b.kind === 'worm' && sp.bait.worm >= .3 ? 'big' : 'bait') : !this.feeds(sp) ? 'hours' : 'left'; b.refused = true; this.say('refuse', { fish:f, why }); }
     }
     if (b) { b.t += dt; b.move = Math.max(0, b.move - dt * .9); }
     for (const f of [...this.fish]) {
       const sp = byId[f.data.sp]; f.show = Math.min(1, f.show + dt * .4); f.wary = Math.max(0, f.wary - dt);
       if ((f.rise -= dt) < 0) { f.rise = 9 + r() * 16; if (f.state === 'swim') this.say('rise', { fish:f }); }
+      if (this.spot.deep) { const to = this.level(f, b && b.by === f ? b.y : f.home), m = (b?.by === f ? 1.9 : .5) * dt; f.y += Math.max(-m, Math.min(m, to - f.y)); }
       if (f.state === 'swim') {
         const z = this.zones[f.zone];
         if (!f.goal || Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .8) { const a = r() * TAU, d = Math.sqrt(r()) * z.r; f.goal = { x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d }; f.pace = .25 + r() * .45; }
         if (this.spot.flow && (f.rest = (f.rest ?? 0) - dt) > 0) { f.head = turn(f.head, Math.PI, 2 * dt); f.v *= 1 - Math.min(1, dt * 2); } // holding still, nose into the current
         else { this.swim(f, f.goal.x, f.goal.z, f.pace, 1.3, dt); if (this.spot.flow && Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .9) f.rest = 4 + r() * 8; }
         // does it notice the bait?
-        if (b && !b.by && !f.wary && b.t > .6) {
+        if (b && !b.by && !f.wary && b.t > .6 && this.near(f, b)) {
           const love = keen(sp, f.data.size, b.kind), dear = adores(sp, b.kind), d = Math.hypot(b.x - f.x, b.z - f.z);
           const lure = b.kind === 'minnow' ? .5 + 1.3 * b.move : b.kind === 'fly' ? (b.move < .1 ? 1.2 : .2) : 1 - .55 * b.move; // hunters want it moving, the rest want it still
           const see = (3.4 + 2.2 * (b.kind === 'minnow' ? b.move : 0)) * (f.looked < 0 ? 1.35 : 1) * (dear ? 1.4 : 1);
-          const hungry = this.feeds(sp) ? 1 : .45;
+          const hungry = (this.feeds(sp) ? 1 : .45) * (b.sink ? .1 : 1); // going past, hardly anyone bothers
           if (d < see && f.mind !== b) { f.mind = b; f.wants = r() < tempted(sp, f.data.size, b.kind); }
           if (d < see && f.wants && r() < love * lure * hungry * (dear ? 1.5 : 1) * (f.looked < 0 ? 1.1 : .42) * dt) { b.by = f; f.state = 'come'; f.looked = 0; this.say('notice', { fish:f }); }
         }
@@ -89,7 +99,7 @@ export class Lake {
         if (!b) { f.state = 'swim'; continue; }
         const stop = f.data.len / 200 + .12, d = Math.hypot(b.x - f.x, b.z - f.z);
         this.swim(f, b.x, b.z, d > 1.3 ? (sp.nibbles[1] ? .9 : 2.1) : .4, 3, dt, stop);
-        if (d < stop + .12) { f.state = 'look'; f.t = .5 + r() * 1.3; f.left = sp.nibbles[0] + Math.floor(r() * (sp.nibbles[1] - sp.nibbles[0] + 1)); }
+        if (d < stop + .12 && this.near(f, b, .5)) { f.state = 'look'; f.t = .5 + r() * 1.3; f.left = sp.nibbles[0] + Math.floor(r() * (sp.nibbles[1] - sp.nibbles[0] + 1)); }
       } else if (f.state === 'look' || f.state === 'nibble') {
         if (!b) { f.state = 'swim'; continue; }
         const stop = f.data.len / 200 + .12, d = Math.hypot(b.x - f.x, b.z - f.z); // it stays with a bait that moves, and cannot bite one it is not beside

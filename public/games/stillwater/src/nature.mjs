@@ -1,23 +1,23 @@
 // The sound of being outdoors. Who calls where and when (pure, tested in Node), the calls themselves, and the steady sounds under them.
 const between = (h, a, b, soft = .8) => { h = (h + 24) % 24; if (b > 24 && h < b - 24 + soft) h += 24; return Math.max(0, Math.min(1, (h - a) / soft + .5, (b - h) / soft + .5)); };
 export const dawn = h => between(h, 4.6, 8.6), day = h => between(h, 8, 17.5), dusk = h => between(h, 17.3, 20.6), night = h => between(h, 20.2, 28.9);
-// calls a minute by place (lake, river, pond) and by time of day (dawn, day, dusk, night); far: how distant it sounds, 0 to 1
+// calls a minute by place (lake, river, pond, quarry) and by time of day (dawn, day, dusk, night); far: how distant it sounds, 0 to 1
 export const WHO = {
-  robin:      { at:[1, .8, 1],  when:[5, 1.6, 2.4, 0], far:[.1, .6] },
-  chickadee:  { at:[1, 1, 1],   when:[2.6, 2, .5, 0], far:[.1, .7] },
-  sparrow:    { at:[1, .7, 1],  when:[3.4, 1.6, .8, 0], far:[.1, .7] },
-  warbler:    { at:[.8, 1.2, .7], when:[3, 1.2, .3, 0], far:[.3, .8] },
-  thrush:     { at:[1, 1, .7],  when:[2, 0, 3, 0], far:[.5, .9] },
-  woodpecker: { at:[1, 1, .7],  when:[.8, .55, .1, 0], far:[.6, 1] },
-  geese:      { at:[1, .5, .8], when:[.16, .1, .24, 0], far:[.5, .7] },
-  loon:       { at:[1, 0, 0],   when:[.3, 0, .4, .3], far:[.7, 1] },
-  owl:        { at:[1, 1, 1],   when:[.1, 0, .2, .8], far:[.6, 1] },
-  peeper:     { at:[.8, .3, 1.1], when:[.6, 0, 8.5, 12], far:[.2, .8] },
-  drip:       { at:[0, 0, 1],   when:[2.5, 2.5, 2.5, 2.5], far:[0, .3] },
-  lap:        { at:[1, 0, 0],   when:[7, 7, 7, 6], far:[0, .35] }, // water touching the shore, then quiet again
-  jump:       { at:[1, .4, .6], when:[1.3, .5, 1.5, .5], far:[.1, .6] },
+  robin:      { at:[1, .8, 1, 0.4],  when:[5, 1.6, 2.4, 0], far:[.1, .6] },
+  chickadee:  { at:[1, 1, 1, 0.5],   when:[2.6, 2, .5, 0], far:[.1, .7] },
+  sparrow:    { at:[1, .7, 1, 0.5],  when:[3.4, 1.6, .8, 0], far:[.1, .7] },
+  warbler:    { at:[.8, 1.2, .7, 0.5], when:[3, 1.2, .3, 0], far:[.3, .8] },
+  thrush:     { at:[1, 1, .7, 0.9],  when:[2, 0, 3, 0], far:[.5, .9] },
+  woodpecker: { at:[1, 1, .7, 0.7],  when:[.8, .55, .1, 0], far:[.6, 1] },
+  geese:      { at:[1, .5, .8, 0.6], when:[.16, .1, .24, 0], far:[.5, .7] },
+  loon:       { at:[1, 0, 0, 0],   when:[.3, 0, .4, .3], far:[.7, 1] },
+  owl:        { at:[1, 1, 1, 1.2],   when:[.1, 0, .2, .8], far:[.6, 1] },
+  peeper:     { at:[.8, .3, 1.1, 0.25], when:[.6, 0, 8.5, 12], far:[.2, .8] },
+  drip:       { at:[0, 0, 1, 1.5],   when:[2.5, 2.5, 2.5, 2.5], far:[0, .3] },
+  lap:        { at:[1, 0, 0, 0],   when:[7, 7, 7, 6], far:[0, .35] }, // water touching the shore, then quiet again
+  jump:       { at:[1, .4, .6, 0.4], when:[1.3, .5, 1.5, .5], far:[.1, .6] },
 };
-const PLACE = { lake:0, river:1, pond:2 };
+const PLACE = { lake:0, river:1, pond:2, quarry:3 };
 export const rate = (n, place, hour) => { const w = WHO[n], p = [dawn(hour), day(hour), dusk(hour), night(hour)]; return w.at[PLACE[place]] * p.reduce((a, x, i) => a + x * w.when[i], 0); };
 // who calls in the next dt seconds. busy: a bite or a fight is on, so nothing may sound like your own fish
 export function callers(dt, place, hour, busy, rnd = Math.random) { const out = []; for (const n in WHO) { if (busy && (n === 'jump' || n === 'drip' || n === 'geese')) continue; if (rnd() < rate(n, place, hour) * dt / 60) { const f = WHO[n].far; out.push({ name:n, pan:(rnd() * 2 - 1) * .9, far:f[0] + rnd() * (f[1] - f[0]) }); } } return out; }

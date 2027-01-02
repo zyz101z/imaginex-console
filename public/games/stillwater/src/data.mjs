@@ -67,14 +67,47 @@ export const SPECIES = [
     bait:{worm:1,fly:0,minnow:.2}, nibbles:[2,4], window:.55, value:2200,
     fight:{str:1.14,stam:28,feint:.2,cover:.3,speed:3.1,moves:{run:6,dive:6,jump:1,shake:2}},
     note:'A sturgeon with a back like a castle wall. It was here before the road.' },
+  // ---- the quarry. deep: how far down it lives, in metres
+  { id:'crappie', at:'quarry', name:'Black Crappie', len:[14, 24, 46], kgMax:2.2, rarity:24, zones:['ledge', 'open'], hours:[5, 21], deep:[1.5, 4.5],
+    bait:{worm:.8,bread:.2,minnow:.9}, nibbles:[1, 2], window:0.9, value:18,
+    fight:{str:.5,stam:4,feint:0,speed:2,moves:{run:5,dive:2,jump:0,shake:3}},
+    note:'Hangs in the shade like a thrown handful of leaves. Its mouth tears easily, so be kind.' },
+  { id:'cisco', at:'quarry', name:'Silver Cisco', len:[20, 30, 52], kgMax:1.9, rarity:20, zones:['open', 'wall'], hours:[4, 20], deep:[3, 7],
+    bait:{worm:.7,bread:.1,minnow:.6}, nibbles:[0, 2], window:0.72, value:26,
+    fight:{str:.56,stam:5.5,feint:.1,speed:3,moves:{run:6,dive:1,jump:2,shake:2}},
+    note:'Bright as a coin dropped in the water. Travels in the middle, never near the floor.' },
+  { id:'koi', at:'quarry', name:'Runaway Koi', len:[28, 46, 86], kgMax:12, rarity:13, zones:['ledge'], hours:[9, 20], deep:[0.6, 2.6],
+    bait:{worm:.35,bread:1,minnow:0}, nibbles:[2, 4], window:0.85, value:58,
+    fight:{str:.72,stam:9,feint:0,cover:.2,speed:2.6,moves:{run:7,dive:2,jump:0,shake:1}},
+    note:'Somebody let a few go here years ago. They have done very well for themselves.' },
+  { id:'striper', at:'quarry', name:'Striped Bass', len:[38, 62, 112], kgMax:22, rarity:13, zones:['open', 'wall'], hours:[5, 21], deep:[4, 8.5],
+    bait:{worm:.3,bread:0,minnow:1}, nibbles:[0, 1], window:0.66, value:72,
+    fight:{str:.86,stam:10.5,feint:.25,speed:3.9,moves:{run:7,dive:2,jump:1,shake:3}},
+    note:'Seven stripes and no patience. It hits the bait and is already leaving.' },
+  { id:'char', at:'quarry', name:'Arctic Char', len:[30, 48, 90], kgMax:11, rarity:11, zones:['wall', 'hole'], hours:[4, 17], deep:[7, 11],
+    bait:{worm:.6,bread:0,minnow:.85}, nibbles:[0, 2], window:0.64, value:84,
+    fight:{str:.82,stam:10,feint:.25,speed:3.3,moves:{run:5,dive:4,jump:2,shake:2}},
+    note:'Red as a stove below, green as ice above. Likes the cold where the sun gives up.' },
+  { id:'laker', at:'quarry', name:'Lake Trout', len:[45, 70, 128], kgMax:27, rarity:8, zones:['hole', 'wall'], hours:[4, 20], deep:[9, 13],
+    bait:{worm:.4,bread:0,minnow:1}, nibbles:[1, 2], window:0.62, value:105,
+    fight:{str:.94,stam:12,feint:.15,cover:.2,speed:3,moves:{run:5,dive:7,jump:0,shake:2}},
+    note:'Older than it looks, and it looks old. Everything about it is slow except the first run.' },
+  { id:'burbot', at:'quarry', name:'Burbot', len:[35, 55, 104], kgMax:11, rarity:8, zones:['hole'], hours:[19, 7], deep:[10.5, 13.5],
+    bait:{worm:1,bread:.1,minnow:.7}, nibbles:[1, 3], window:0.78, value:98,
+    fight:{str:.88,stam:10.5,feint:0,cover:.35,speed:2,moves:{run:2,dive:8,jump:0,shake:4}},
+    note:'Half cod, half eel, and up all night. Found lying on the very bottom.' },
+  { id:'foreman', at:'quarry', name:'The Old Foreman', len:[168, 188, 220], kgMax:104, rarity:0.5, zones:['hole'], hours:[20, 5], legend:true, deep:[12, 13.6],
+    bait:{worm:.25,bread:0,minnow:1}, nibbles:[2, 3], window:0.5, value:3200,
+    fight:{str:1.16,stam:28,feint:.3,cover:.45,speed:3.2,moves:{run:5,dive:7,jump:0,shake:3}},
+    note:'A catfish as long as a door, living in the cab of the drowned truck. It has never once clocked out.' },
 ];
 export const byId = Object.fromEntries(SPECIES.map(s => [s.id, s]));
 
 export const BAITS = [
-  { id:'worm', name:'Worm', likes:'A bit of all', tip:'Nearly anything takes a worm, slowly. Big hunters and carp want something better' },
-  { id:'bread', name:'Bread', likes:'Carp, bluegill', tip:'Carp and bluegill come from far away for bread. Keep it still' },
+  { id:'worm', name:'Worm', likes:'A bit of all', at:{ quarry:'Burbot, crappie' }, tip:'Nearly anything takes a worm, slowly. Big hunters and carp want something better' },
+  { id:'bread', name:'Bread', likes:'Carp, bluegill', at:{ quarry:'Koi' }, tip:'Carp and bluegill come from far away for bread. Keep it still' },
   { id:'fly', name:'Fly', likes:'Trout, grayling', tip:'Trout and grayling rush to a fly, as long as it drifts. Do not pull it' },
-  { id:'minnow', name:'Minnow', likes:'Bass, pike', river:'Bass, walleye', tip:'For hunters, and the big ones most of all. Tap to make it dart' },
+  { id:'minnow', name:'Minnow', likes:'Bass, pike', at:{ river:'Bass, walleye', quarry:'The big ones' }, tip:'For hunters, and the big ones most of all. Tap to make it dart' },
 ];
 // How much this very fish wants this bait, 0 to about 1.2. The bait never changes what a fish is, only whether it comes.
 export function keen(sp, size, kind) {
@@ -103,11 +136,19 @@ export const riverHalf = x => 19.3 + 1.6 * Math.sin(x * .09 + 2);
 export const riverOut = (x, z) => Math.abs(z - riverMid(x)) - riverHalf(x); // metres outside the water, negative = in it
 export const riverFlow = (x, z) => { const k = Math.min(1, Math.abs(z - riverMid(x)) / riverHalf(x)), v = .2 + .5 * (1 - k * k), s = .144 * Math.cos(x * .045 + .4), l = Math.hypot(1, s); return [v / l, v * s / l]; };
 export const BOULDERS = [[-10, -13.5, 1.9], [-6.6, -16.4, 1.15], [-13, -17, 1.4], [4.6, -19.5, 1.5], [15, -14, 1.1], [13, -27, 1.8], [-17, -28, 2.1], [0.5, -33.5, 1.2]];
+// ---- the quarry: a square pit with stone walls, filled to the brim. You stand at 0,0 on the loading side.
+export const PIT = 14; // metres to the floor
+export const quarryOut = (x, z) => { const a = Math.abs(x + 1) / 30, b = Math.abs(z + 23) / 22.4, k = Math.pow(a ** 5 + b ** 5, .2); return (k - 1) * 23 + .5 * Math.sin(x * .55) * Math.cos(z * .41); };
+export const LEDGE = { x:11.5, z:-10, r:6.5 }; // where the first cut stopped: shallow
+export function quarryDepth(x, z) { const d = -quarryOut(x, z); if (d <= 0) return 0; const t = Math.min(1, d / 6), wall = PIT * t * t * (3 - 2 * t), l = Math.hypot(x - LEDGE.x, z - LEDGE.z), s = Math.max(0, Math.min(1, (l - LEDGE.r + 1) / 2.6)); return Math.max(.05, Math.min(wall, 2.9 + (PIT - 2.9) * s)); }
 export const SPOTS = {
   lake:{ id:'lake', name:'Stillwater', sub:'The quiet lake where it all starts', cost:0, zones:ZONES, snags:SNAGS, baits:['worm', 'bread', 'minnow'], reach:[3, 31] },
   river:{ id:'river', name:'Cutbank River', sub:'Moving water. Cast upstream and let the bait drift past the fish', cost:600, flow:riverFlow, out:riverOut, baits:['worm', 'fly', 'minnow'],
     zones:{ riffle:{ x:9, z:-9.5, r:4.5, name:'the riffle' }, boulders:{ x:-8.5, z:-15, r:5, name:'the boulders' }, pool:{ x:1, z:-25, r:5.5, name:'the deep pool' }, undercut:{ x:7, z:-35.5, r:4, name:'the far bank' } },
     snags:[{ x:-3.5, z:-20.5, r:.4 }, { x:14, z:-20, r:-.5 }, { x:10.5, z:-32, r:2.6 }] },
+  quarry:{ id:'quarry', name:'Bluestone Quarry', sub:'Clear water, a very long way down. Let the bait sink, and stop it beside the fish', cost:2500, out:quarryOut, deep:quarryDepth, baits:['worm', 'bread', 'minnow'],
+    zones:{ ledge:{ ...LEDGE, r:4.6, name:'the ledge' }, open:{ x:-3, z:-16, r:6.5, name:'the open water' }, wall:{ x:-15, z:-24, r:5.5, name:'the west wall' }, hole:{ x:6, z:-29, r:6, name:'the deep hole' } },
+    snags:[{ x:-9.5, z:-20.5, r:.3 }, { x:13, z:-27, r:2.2 }, { x:-1, z:-33, r:1.2 }] },
 };
 for (const s of SPECIES) s.at ||= 'lake';
 export const speciesAt = spot => SPECIES.filter(s => s.at === spot);

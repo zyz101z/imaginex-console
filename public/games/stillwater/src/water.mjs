@@ -43,8 +43,8 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
         for (int i = 0; i < ${FISH}; i++) { vec4 f = fish[i]; vec2 v = q - f.xy; v -= away*dot(v, away)*fat; if (f.w > 0. && dot(v, v) < f.w*f.w*1.3) {
           float co = cos(f.z), si = sin(f.z); vec2 l = vec2(co*v.x + si*v.y, -si*v.x + co*v.y) / f.w; // nose at +x
           l.y += sin(l.x*5. + fishA[i].y) * .06 * (.55 - l.x);
-          vec2 k = texture2D(shapeT, vec2(.5 - l.x, (fishA[i].z + .5)/float(${KINDS.length}))).rg * .4; // the real outline of its kind
-          float dd = max(abs(l.y) - k.x + .09*(1. - smoothstep(.002, .022, k.x)), /* no body here, so no soft edge either: it drew a spike on the nose */ k.y > .004 ? k.y - abs(l.y) : -1.); m = max(m, fishA[i].x * (1. - smoothstep(-.035, .05, dd)) * step(-.52, l.x) * step(l.x, .52)); } }
+          float low = fishA[i].w; /* how deep it swims: fainter and softer */ vec2 k = texture2D(shapeT, vec2(.5 - l.x, (fishA[i].z + .5)/float(${KINDS.length}))).rg * .4; // the real outline of its kind
+          float dd = max(abs(l.y) - k.x + .09*(1. - smoothstep(.002, .022, k.x)), /* no body here, so no soft edge either: it drew a spike on the nose */ k.y > .004 ? k.y - abs(l.y) : -1.); m = max(m, fishA[i].x * (1. - .62*low) * (1. - smoothstep(-.035 - .045*low, .05 + .05*low, dd)) * step(-.52, l.x) * step(l.x, .52)); } }
         float ndv = max(dot(N, V), 0.); float F = .025 + .9 * pow(1. - ndv, 4.2); F = min(F, .74) * mix(.72, 1., smoothstep(8., 40., dist));
         vec2 uv = rp.xy/rp.w; vec3 R = texture2D(refl, clamp(uv + s*vec2(.55, .9) * (1. + 2./max(1., dist*.1)), .002, .998)).rgb;
         float dd = 1. - exp(-max(depth, 0.)*.62); vec3 body = mix(shal, deep, dd);

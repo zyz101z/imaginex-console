@@ -6,16 +6,16 @@ import { GEAR, newGear, gearCost } from '../src/gear.mjs';
 const KINDS = ['flowers', 'birdhouse', 'table', 'maple', 'fire', 'boat', 'heron', 'well'];
 const rng = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 let bad = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) bad++; };
-const draw = (r, open = false) => { let n = r() * SPECIES.reduce((a, s) => a + (open || s.at === 'lake' ? s.rarity : 0), 0); for (const s of SPECIES) { if (!open && s.at !== 'lake') continue; n -= s.rarity; if (n <= 0) return makeFish(s, r); } return makeFish(SPECIES[0], r); };
+const draw = (r, river = false, pit = false) => { const has = s => s.at === 'lake' || (s.at === 'river' ? river : pit); let n = r() * SPECIES.reduce((a, s) => a + (has(s) ? s.rarity : 0), 0); for (const s of SPECIES) { if (!has(s)) continue; n -= s.rarity; if (n <= 0) return makeFish(s, r); } return makeFish(SPECIES[0], r); };
 function play(style, hours, seed) {
-  const r = rng(seed), l = P.newLake(); let coins = 0, t = 0; const log = [], marks = {}, gear = newGear(), names = []; let river = false, asks = 0, young = 0, landed = 0, orders = 0, sold = 0; const m = M.newMarket();
+  const r = rng(seed), l = P.newLake(); let coins = 0, t = 0; const log = [], marks = {}, gear = newGear(), names = []; let river = false, pit = false, asks = 0, young = 0, landed = 0, orders = 0, sold = 0; const m = M.newMarket();
   while (t < hours * 60) {
-    t += 1.25; coins += P.rate(l) * 1.25; const f = draw(r, river); landed++; M.tick(m, 1.25, river ? ['lake', 'river'] : ['lake'], P.rate(l), landed, r); const buy = style !== 'sell' && M.wants(m, f) && (l.fish.length >= P.room(l) || M.price(m, f) > P.gain(l, f) * 15); if (buy) { orders += M.sell(m, f); sold++; } if (style !== 'sell') { for (const e of P.tick(l, 1.25, river ? ['lake', 'river'] : ['lake'], r)) if (e.type === 'young') young++; if (P.answers(l, l.ask)) { coins += P.closeAsk(l, true); asks++; } else if (l.ask && r() < .05) P.closeAsk(l, false); }
+    t += 1.25; coins += P.rate(l) * 1.25; const f = draw(r, river, pit); landed++; M.tick(m, 1.25, ['lake', ...(river ? ['river'] : []), ...(pit ? ['quarry'] : [])], P.rate(l), landed, r); const buy = style !== 'sell' && M.wants(m, f) && (l.fish.length >= P.room(l) || M.price(m, f) > P.gain(l, f) * 15); if (buy) { orders += M.sell(m, f); sold++; } if (style !== 'sell') { for (const e of P.tick(l, 1.25, ['lake', ...(river ? ['river'] : []), ...(pit ? ['quarry'] : [])], r)) if (e.type === 'young') young++; if (P.answers(l, l.ask)) { coins += P.closeAsk(l, true); asks++; } else if (l.ask && r() < .05) P.closeAsk(l, false); }
     if (style === 'sell') coins += f.value;
     else if (buy) { /* sold to a buyer */ }
     else if (style === 'hoard') { if (l.fish.length < P.room(l)) l.fish.push(f); else coins += f.value; }
     else if (l.fish.length < P.room(l)) l.fish.push(f); else { const w = P.weakest(l, f); if (P.gain(l, f) * 12 > f.value - w.value) { l.fish.splice(l.fish.indexOf(w), 1, f); coins += w.value; } else coins += f.value; }
-    if (style !== 'sell') for (;;) { const c = [...P.UPGRADES.map(u => [u.id, P.cost(l, u.id), () => l.up[u.id]++]), ...GEAR.map(g => [g.id, gearCost(gear, g.id), () => gear[g.id]++]), ...P.BUILDS.filter(b => !P.buildBlock(l, b)).map(b => [b.id, b.cost, () => { l.built[b.id] = true; }]), ['river', river ? null : 600, () => { river = true; }], ['decor', l.decor.length < 12 ? [40, 90, 140, 220, 300, 450, 700, 1100][l.decor.length % 8] : null, () => l.decor.push({ id:KINDS[l.decor.length % 8] })]].filter(x => x[1]).sort((a, b) => a[1] - b[1])[0]; if (!c || c[1] > coins) break; coins -= c[1]; c[2](); log.push(t); names.push(c[0] + '@' + t); }
+    if (style !== 'sell') for (;;) { const c = [...P.UPGRADES.map(u => [u.id, P.cost(l, u.id), () => l.up[u.id]++]), ...GEAR.map(g => [g.id, gearCost(gear, g.id), () => gear[g.id]++]), ...P.BUILDS.filter(b => !P.buildBlock(l, b)).map(b => [b.id, b.cost, () => { l.built[b.id] = true; }]), ['river', river ? null : 600, () => { river = true; }], ['quarry', pit || !river ? null : 2500, () => { pit = true; }], ['decor', l.decor.length < 12 ? [40, 90, 140, 220, 300, 450, 700, 1100][l.decor.length % 8] : null, () => l.decor.push({ id:KINDS[l.decor.length % 8] })]].filter(x => x[1]).sort((a, b) => a[1] - b[1])[0]; if (!c || c[1] > coins) break; coins -= c[1]; c[2](); log.push(t); names.push(c[0] + '@' + t); }
     for (const m of [10, 20, 40, 60, 120, 180, 300]) if (t >= m && !marks[m]) marks[m] = { rate:+P.rate(l).toFixed(1), coins:Math.round(coins), ups:log.length };
   }
   return { l, coins, marks, log, names, asks, young, orders:Math.round(orders), sold };
@@ -23,7 +23,7 @@ function play(style, hours, seed) {
 const s = play('smart', 9, 3), h = play('hoard', 9, 3), x = play('sell', 6, 3); console.log(s.names.join(' ')); console.log('buyers', s.sold, 'fish for', s.orders, 'guests paid', s.asks, 'young', s.young);
 console.log('smart', s.marks); console.log('hoard', h.marks); console.log('only selling', x.marks); console.log('first improvements at minutes', s.log.slice(0, 6), 'all', s.log.length, 'by', s.log.at(-1));
 ok(s.log[0] >= 5 && s.log[0] <= 25, 'the first improvement comes in the first quarter of an hour or so');
-ok(s.log.length === 45 && s.log.at(-1) > 200 && s.log.at(-1) < 480, 'everything takes between three and eight hours: ' + s.log.length);
+ok(s.log.length === 46 && s.log.at(-1) > 200 && s.log.at(-1) < 480, 'everything takes between three and eight hours: ' + s.log.length);
 let gap = 0; s.log.slice(0, 12).reduce((a, b) => (gap = Math.max(gap, b - a), b), 0); ok(gap < 30, 'never more than half an hour without buying something early on: ' + gap);
 ok(s.marks[120].rate > h.marks[120].rate * 1.05, 'swapping in better fish beats filling up once');
 ok(x.marks[20].coins > s.marks[10].coins, 'selling gives money right now');
