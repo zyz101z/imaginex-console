@@ -129,6 +129,12 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - Eight kinds: smelt, goldeye, sauger, whitefish, cutthroat, Dolly Varden, sheefish, and the legend, the Snow Queen.
 - Rain falls as snow here. Clear nights have northern lights (`sky.U.aurora`). Winter is the quietest place on purpose: a few birds by day, an owl by night, no water sounds.
 
+- **Fishing cabin** (`src/cabin.mjs`, published 2027-01-02): $4,500 in the Tackle shop once Lantern Lake is yours (`CABIN` in data.mjs), four free paints. `save.cabin = { paint, hole }`. It stands at the right of the holes; "Go inside" (F) fades you in, and it then stands over one hole. "Next hole" (G) pulls it along, so depth is still your choice. Same fish, same fight: looks and comfort only.
+- Inside: stove with a flickering glow, kettle, lantern, bench, string of bulbs, a wide window, and a glass roof at the front so the northern lights show. The picture on the wall is your best fish from this lake. The rod is half size in there (`tackle.k`) so it does not go through the wall. No snow falls inside (`room` in `makeSnow`). Outdoor sounds drop to 40% and a very quiet stove crackles now and then (`hearth` in nature.mjs). Keep the crackle soft and uneven, never a hum.
+
+## What floats on the water (published 2027-01-02)
+- Worm, bread and minnow hang under the bobber. The fly has no bobber: on shallow water you see the fly itself, and in deep water, where it sinks, a tuft of orange yarn marks the line (`floater()` in main.mjs, `floatFly` and `floatYarn` in rod.mjs). Tips say "fly", "yarn" or "bobber" to match. The first lesson always uses the bobber.
+
 ## The camera (published 2027-01-01)
 - On Farwater only, where the animals are: the Camera button or C. It turns to the animal if one has been noticed. Mouse or drag to look, wheel or + and − to zoom, click or "Take it" to take the picture.
 - `src/photo.mjs` judges: size 40, place 26, moment 19, light 15. Partly out of the picture is never more than 3 stars. An animal showing its back scores a low moment. It always says what would help most.

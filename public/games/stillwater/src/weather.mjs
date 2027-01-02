@@ -36,10 +36,10 @@ export function makeRain(THREE, n) {
 export function makeSnow(THREE, n) {
   const B = [24, 11, 24], p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p.set(B.map(b => Math.random() * b), i * 3);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  const U = { t:{ value:0 }, on:{ value:0 }, px:{ value:1 }, tint:{ value:new THREE.Color() } }, m = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:U,
-    vertexShader:`uniform float t, px; varying float a; const vec3 B = vec3(${B.map(v => v.toFixed(1)).join(', ')});
+  const U = { t:{ value:0 }, on:{ value:0 }, px:{ value:1 }, room:{ value:new THREE.Vector4(0, 0, 0, 0) } /* no snow in here: middle x, z and half the size */, tint:{ value:new THREE.Color() } }, m = new THREE.ShaderMaterial({ transparent:true, depthWrite:false, uniforms:U,
+    vertexShader:`uniform float t, px; uniform vec4 room; varying float a; const vec3 B = vec3(${B.map(v => v.toFixed(1)).join(', ')});
       void main(){ vec3 q = position; float h = fract(q.x*7.31 + q.z*3.7); q.y -= t*(.55 + h*.5); q.x += t*.25 + sin(t*.7 + h*40.)*.35; q.z += cos(t*.5 + h*60.)*.3; vec3 o = cameraPosition - B*.5; q = mod(q - o, B) + o;
-        float near = length(q - cameraPosition); a = smoothstep(.8, 2.5, near)*smoothstep(12., 7., near)*step(0., q.y); vec4 e = viewMatrix*vec4(q, 1.); gl_Position = projectionMatrix*e; gl_PointSize = clamp(px*(13. + 12.*h)/-e.z, 1.5*px, 7.*px); }`,
+        float near = length(q - cameraPosition); a = smoothstep(.8, 2.5, near)*smoothstep(12., room.z > 0. ? 10.5 : 7., near)*step(0., q.y); if (all(lessThan(abs(q.xz - room.xy), room.zw))) a = 0.; vec4 e = viewMatrix*vec4(q, 1.); gl_Position = projectionMatrix*e; gl_PointSize = clamp(px*(13. + 12.*h)*(room.z > 0. ? 2.1 : 1.)/-e.z, 1.5*px, 7.*px); /* bigger behind the glass, or you would hardly see it snow */ }`,
     fragmentShader:`uniform float on; uniform vec3 tint; varying float a; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(tint, a*on*.85*smoothstep(.5, .15, d));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

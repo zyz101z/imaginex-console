@@ -261,6 +261,8 @@ export function makeFish(sp, rnd, luck = 1) { // luck: how many times as likely 
 }
 export const medal = f => byId[f.sp].legend ? 'Legend' : f.size > .78 ? 'Trophy' : f.size > .55 ? 'Big one' : f.size > .28 ? 'Good size' : 'Small';
 
+// the cabin for Lantern Lake: it changes where you sit, not how the fish bite
+export const CABIN = { name:'Fishing cabin', cost:4500, text:'Fish from the warm side of the glass: a stove, a big window, and a hatch in the floor. Pull it over any of the five holes', paints:[['Barn red', '#9c3a2e'], ['Pine green', '#3f6350'], ['Lake blue', '#3f6784'], ['Honey', '#b98a4a']] };
 // boats for Farwater: looks only, they all drive the same. The first one comes with the lake
 export const BOATS = [
   { id:'launch', name:'Wooden launch', cost:0, text:'The old lake boat that came with the place', paints:[['Teal', '#2f6b70'], ['Barn red', '#8a3428'], ['Navy', '#27406b'], ['Cream', '#d9cfb4']] },
