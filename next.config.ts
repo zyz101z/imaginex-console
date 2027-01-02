@@ -34,7 +34,12 @@ const nextConfig: NextConfig = {
         // Raw game files (loaded inside the player) are reachable at several
         // addresses each. Keep them out of search: the /play/<id> pages are
         // the ones to index. Does not match the /games list page itself.
-        source: "/games/:id/:path*",
+        source: "/games/:id",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
+      {
+        // Same for the explicit file name. Cover images are left indexable.
+        source: "/games/:id/index.html",
         headers: [{ key: "X-Robots-Tag", value: "noindex" }],
       },
     ];
