@@ -1,5 +1,6 @@
 // The river: a cutbank valley, a waterfall, boulders in the current, and a camp on the far side.
 import * as THREE from 'three';
+import { FOG } from './sky.mjs';
 import { clamp, lerp, smooth, rng, noise, fbm, canvasTex, merge } from './util.mjs';
 import { riverOut, riverMid, riverHalf, BOULDERS, SPOTS } from './data.mjs';
 import { mountains, plantTrees, sway, place, blade, woodTex, breeze, rockGeos, rockMat, deadTrees } from './world.mjs';
@@ -74,5 +75,5 @@ export function makeRiver(scene, q, renderer) {
   return { update(t, dt, sky) { breeze(t, sky); T.value = t; const n = sky.night, dusk = clamp(n + (sky.hour > 18.4 || sky.hour < 6 ? .6 : 0)); tone.value.copy(sky.hor).lerp(white, .6).multiplyScalar(1 - n * .9);
     fire.intensity = (.15 + dusk) * 34 * (1 + .12 * Math.sin(t * 11) * Math.sin(t * 6.3)); canvas.emissiveIntensity = dusk * .35; ember.userData.f.scale.set(1, 1 + .2 * Math.sin(t * 13), 1);
     for (const s of spray) { const k = s.userData.t = (s.userData.t + dt * .22) % 1, j = spray.indexOf(s); s.position.set(FALLS.x + Math.sin(j * 2.4) * 1.9, .3 + k * 2.2, FALLS.z + .6 + k * 1.4); s.scale.setScalar(1.6 + k * 3.2); s.material.opacity = .4 * smooth(0, .15, k) * (1 - k); s.material.color.copy(tone.value); }
-    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 44) s.position.x = -44; s.material.opacity = sky.mist * .34 * smooth(44, 28, Math.abs(s.position.x)); s.material.color.copy(sky.hor); } } };
+    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 44) s.position.x = -44; s.material.opacity = sky.mist * .34 * smooth(44, 28, Math.abs(s.position.x)); s.material.color.copy(sky.hor).multiplyScalar(1 + .14 * FOG.value); } } };
 }

@@ -1,5 +1,6 @@
 // Everything that stands still: ground, mountains, trees, dock, boat, cabin, reeds, lilies, rocks.
 import * as THREE from 'three';
+import { FOG } from './sky.mjs';
 import { clamp, lerp, smooth, rng, noise, fbm, canvasTex, merge, tint } from './util.mjs';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ZONES, SNAGS } from './data.mjs';
@@ -62,7 +63,7 @@ export function mountains(scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   for (let i = 0; i < pos.length / 3; i++) { const y = pos[i * 3 + 1], ny = g.attributes.normal.getY(i), n = noise(pos[i * 3] * .03, pos[i * 3 + 2] * .03); c.copy(lowC).lerp(mid, smooth(28, 66, y + n * 30)).lerp(snow, smooth(66, 104, y + n * 36) * smooth(.34, .62, ny)); c.multiplyScalar(.85 + .3 * n); col.push(c.r, c.g, c.b); }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, side:THREE.DoubleSide }); m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'float mf = .36 + .42*exp(-vHigh*.02); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mf);').replace('void main() {', `varying float vHigh; varying vec3 vAt; 
+  const m = new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, side:THREE.DoubleSide }); m.onBeforeCompile = s => { s.uniforms.wxFog = FOG; s.fragmentShader = s.fragmentShader.replace('#include <fog_fragment>', 'float mf = .36 + .42*exp(-vHigh*.02); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, mix(mf, 1., wxFog*(1. - .12*smoothstep(60., 200., vHigh))));').replace('void main() {', `uniform float wxFog; varying float vHigh; varying vec3 vAt; 
     float mh(vec2 p){ p = fract(p*vec2(123.34,345.45)); p += dot(p,p+34.345); return fract(p.x*p.y); } float mn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y); }
     void main() {`).replace('#include <color_fragment>', `#include <color_fragment>
       { vec2 a = vec2(vAt.x + vAt.z*.6, vAt.y*1.3); float g = mn(a*.07)*.5 + mn(a*.19 + 7.)*.3 + mn(a*.5)*.2; float cut = mn(vec2(a.x*.09, vAt.y*.02) + 3.); float snowy = smoothstep(.5, .8, diffuseColor.b); diffuseColor.rgb *= mix(.55 + .9*g, .84 + .26*g, snowy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2,.21,.25), snowy * smoothstep(.56, .74, g*.6 + cut*.45) * .8); }`); s.vertexShader = s.vertexShader.replace('void main() {', 'varying float vHigh; varying vec3 vAt; void main() { vHigh = position.y; vAt = position;'); };
@@ -235,7 +236,7 @@ export function makeWorld(scene, quality, renderer) {
     D.boat.position.y = .2 + Math.sin(t * .9) * .025; D.boat.rotation.z = Math.sin(t * .7) * .025; D.boat.rotation.x = Math.sin(t * .55 + 1) * .012;
     smokeC.copy(sky.hor).lerp(new THREE.Color('#fff'), .35).multiplyScalar(1 - n * .6);
     for (const s of C.smoke) { s.userData.t = (s.userData.t + dt * .05) % 1; const k = s.userData.t; s.position.set(C.at.x + k * k * 7 + Math.sin(k * 9) * .4, C.at.y + k * 13, C.at.z); s.scale.setScalar(1 + k * 5.5); s.material.opacity = .5 * smooth(0, .1, k) * (1 - k); s.material.color.copy(smokeC); }
-    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 46) s.position.x = -46; s.material.opacity = sky.mist * .36 * smooth(46, 30, Math.abs(s.position.x)); s.material.color.copy(sky.hor); }
+    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 46) s.position.x = -46; s.material.opacity = sky.mist * .36 * smooth(46, 30, Math.abs(s.position.x)); s.material.color.copy(sky.hor).multiplyScalar(1 + .14 * FOG.value); }
     fly.material.uniforms.on.value = n;
     const bt = (t * .018 + .2) % 1; for (const b of birds) { const u = b.userData; b.visible = n < .4; b.position.set(-130 + bt * 260 - u.n * 3.6, 40 + Math.sin(bt * 6) * 5 + u.n * .3, -120 + u.side * u.n * 2.6); b.rotation.y = -Math.PI / 2; const f = Math.sin(t * 7 + u.o) * .55, p = b.geometry.attributes.position; p.setY(2, f); p.setY(4, f); p.needsUpdate = true; b.scale.setScalar(1.5); }
   } };

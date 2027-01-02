@@ -1,5 +1,6 @@
 // The quarry: a square pit of pale blue stone, filled with clear water. Terraces, a drowned crane, and a truck that never made it back up the road.
 import * as THREE from 'three';
+import { FOG } from './sky.mjs';
 import { clamp, lerp, smooth, rng, noise, fbm, canvasTex, merge } from './util.mjs';
 import { quarryOut, quarryDepth, SPOTS } from './data.mjs';
 import { mountains, plantTrees, sway, place, blade, woodTex, breeze, rockGeos, rockMat, deadTrees } from './world.mjs';
@@ -76,6 +77,6 @@ export function makeQuarry(scene, q, renderer) {
   // swallows, by day
   const wing = new THREE.BufferGeometry(); wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -.09, 0, 0, .12, .42, .02, .1, 0, 0, .12, 0, 0, -.09, -.42, .02, .1], 3)); const bm = new THREE.MeshBasicMaterial({ color:'#1b2228', side:THREE.DoubleSide, fog:true }), birds = [...Array(9)].map((_, i) => { const b = new THREE.Mesh(wing.clone(), bm); b.userData = { a:r() * 6, R:6 + r() * 11, y:5 + r() * 9, v:.42 + r() * .3, p:r() * 6, x:(r() - .5) * 20 }; scene.add(b); return b; });
   return { update(t, dt, sky) { breeze(t, sky); T.value = t; const n = sky.night, dusk = clamp(n + (sky.hour > 18.4 || sky.hour < 6 ? .6 : 0)); tone.value.copy(sky.hor).lerp(white, .6).multiplyScalar(1 - n * .9); win.emissiveIntensity = dusk * 1.6; lamp.intensity = dusk * 16;
-    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 30) s.position.x = -30; s.material.opacity = sky.mist * .3 * smooth(30, 20, Math.abs(s.position.x)); s.material.color.copy(sky.hor); }
+    for (const s of mist) { s.position.x += s.userData.v * dt; if (s.position.x > 30) s.position.x = -30; s.material.opacity = sky.mist * .3 * smooth(30, 20, Math.abs(s.position.x)); s.material.color.copy(sky.hor).multiplyScalar(1 + .14 * FOG.value); }
     for (const b of birds) { const u = b.userData; b.visible = n < .25; if (!b.visible) continue; u.a += u.v * dt; const a = u.a, R = u.R * (1 + .35 * Math.sin(a * 1.7 + u.p)); b.position.set(u.x + Math.cos(a) * R, u.y + Math.sin(a * 2.3 + u.p) * 2.4, -30 + Math.sin(a) * R * .7); b.rotation.set(0, -a + Math.PI, Math.sin(a * 1.7) * .5, 'YXZ'); const fl = Math.sin(t * 17 + u.p) * .2 * smooth(-.2, .5, Math.sin(t * 1.1 + u.p)), q = b.geometry.attributes.position; q.setY(2, .03 + fl); q.setY(5, .03 + fl); q.needsUpdate = true; } } };
 }

@@ -1,6 +1,9 @@
 // Time of day: one table of colours, a painted sky, the sun and the moon.
 import * as THREE from 'three';
 import { lerp, clamp } from './util.mjs';
+// the weather over every place at once: how strong, 0 to 1 (weather.mjs says when)
+export const WX = { rain:0, fog:0 }, RAIN = { value:0 }, FOG = { value:0 };
+const grey = new THREE.Color(), lum = c => c.r * .3 + c.g * .55 + c.b * .15;
 // hour, top of sky, horizon, glow round the sun, sun light, its strength, ambient sky, ambient ground, its strength, mist, cloud colour
 const K = [
   [0,   '#050b1f','#132443','#2a3f66','#8fb0e8',1.15,'#48659e','#1a2838',1.25,.35,'#1a2745'],
@@ -19,10 +22,10 @@ const pick = (i, a, b, t) => typeof a[i] === 'number' ? lerp(a[i], b[i], t) : ne
 
 export function makeSky(scene) {
   const U = { top:{ value:new THREE.Color() }, hor:{ value:new THREE.Color() }, glow:{ value:new THREE.Color() }, cloud:{ value:new THREE.Color() },
-    sun:{ value:new THREE.Vector3(0, 1, 0) }, moon:{ value:new THREE.Vector3(0, -1, 0) }, night:{ value:0 }, time:{ value:0 } };
+    sun:{ value:new THREE.Vector3(0, 1, 0) }, moon:{ value:new THREE.Vector3(0, -1, 0) }, night:{ value:0 }, time:{ value:0 }, over:{ value:0 } };
   const mat = new THREE.ShaderMaterial({ side:THREE.BackSide, depthWrite:false, fog:false, uniforms:U,
     vertexShader:`varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`,
-    fragmentShader:`uniform vec3 top, hor, glow, cloud, sun, moon; uniform float night, time; varying vec3 d;
+    fragmentShader:`uniform vec3 top, hor, glow, cloud, sun, moon; uniform float night, time, over; varying vec3 d;
       float h(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       float f(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 5; i++){ s += a*n(p); p = mat2(1.6,1.2,-1.2,1.6)*p; a *= .5; } return s; }
@@ -35,15 +38,15 @@ export function makeSky(scene) {
         if (v.y > .015) {
           vec2 q = v.xz / (v.y + .16) * 1.15 + vec2(time*.0045, time*.0012);
           float a = f(q), b = f(q + sun.xz * .16);
-          float m = smoothstep(.47, .78, a) * smoothstep(.015, .2, v.y);
+          float m = smoothstep(.47 - .32*over, .78 - .2*over, a) * smoothstep(.015, .2, v.y);
           vec3 lit = cloud * (1. + .5*pow(s, 6.)) , sh = mix(hor, top, .5) * .82;
-          c = mix(c, mix(sh, lit, clamp(.62 + (a - b) * 3.2, 0., 1.)), m * .86);
+          c = mix(c, mix(sh, lit, clamp(.62 + (a - b) * 3.2, 0., 1.)), m * .86 * (1. - .35*over));
           vec2 g = v.xz / (v.y + .35) * 130.; float st = h(floor(g)); vec2 o = fract(g) - .5;
-          c += night * (1. - m) * step(.9915, st) * smoothstep(.34, 0., length(o)) * (.55 + .45*sin(time*2. + st*900.)) * smoothstep(.03, .3, v.y);
+          c += night * (1. - m) * (1. - over) * step(.9915, st) * smoothstep(.34, 0., length(o)) * (.55 + .45*sin(time*2. + st*900.)) * smoothstep(.03, .3, v.y);
         }
-        c += vec3(1., .82, .58) * smoothstep(.99935, .9997, dot(v, sun)) * 9. * step(-.02, v.y);
+        c += vec3(1., .82, .58) * smoothstep(.99935, .9997, dot(v, sun)) * 9. * step(-.02, v.y) * (1. - over);
         float mo = dot(v, moon); vec3 mc = vec3(.9, .94, 1.);
-        c += mc * smoothstep(.99955, .99968, mo) * 1.9 * night + mc * pow(max(mo, 0.), 260.) * .2 * night;
+        c += mc * smoothstep(.99955, .99968, mo) * 1.9 * night * (1. - .93*over) + mc * pow(max(mo, 0.), 260.) * .2 * night;
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -68,6 +71,9 @@ export function makeSky(scene) {
     S.night = U.night.value = clamp(-S.sunDir.y * 5 + .1);
     const useMoon = S.sunDir.y < -.03; S.lightDir.copy(useMoon ? U.moon.value : S.sunDir); S.lightDir.y = Math.max(.13, S.lightDir.y); S.lightDir.normalize();
     light.intensity = pick(5, a, b, t) * (useMoon ? clamp((-S.sunDir.y - .03) * 12) : clamp((S.sunDir.y + .03) * 12));
+    const r = WX.rain, f = WX.fog, o = U.over.value = Math.max(r, f * .9); // grey, soft light under rain and fog, keeping a little of the hour's own color
+    if (o > 0) { const H = U.hor.value, g = lum(H); grey.setRGB(g * .93, g * .99, g * 1.05); H.lerp(grey, o * .62).multiplyScalar(1 - .2 * r); /* night fog holds the moonlight, or it would only be darkness */ H.lerp(grey.setRGB(.062, .085, .125), f * S.night * .85); U.top.value.lerp(grey.copy(H).multiplyScalar(.72 + .2 * f), o * .86); U.glow.value.lerp(H, o * .8); U.cloud.value.lerp(grey.copy(H).multiplyScalar(1.06), o * .8); light.intensity *= 1 - Math.min(.82, .64 * r + .8 * f) * (1 - .5 * S.night); const w = lum(light.color); light.color.lerp(grey.setRGB(w, w, w * 1.05), o * .6); hemi.intensity *= 1 + (.16 + .5 * S.night) * o; S.mist = Math.min(1 + .8 * f, S.mist + f * 1.5 + r * .15); }
+    S.haze = f * .0215 + r * .0035; RAIN.value = r; FOG.value = f;
     light.position.copy(light.target.position).addScaledVector(S.lightDir, 95);
   };
   return S;

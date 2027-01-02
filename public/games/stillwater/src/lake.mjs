@@ -1,4 +1,5 @@
 // The fish living in the lake: wandering, noticing a bait, nibbling, biting. Pure rules, no drawing.
+import { LUCK } from './weather.mjs';
 import { SPOTS, speciesAt, byId, inHours, makeFish, keen, adores, tempted } from './data.mjs';
 export const COUNT = 11, MIN_CAST = 5, MAX_CAST = 31;
 export const SINK = 1.3, REACH = 2; // metres a second, and how far above or below itself a fish bothers to look
@@ -9,7 +10,7 @@ export class Lake {
   constructor(rnd = Math.random, hour = 6.5, spot = 'lake', star = '') {
     this.spot = SPOTS[spot]; this.zones = this.spot.zones; this.kinds = speciesAt(spot);
     this.rnd = rnd; this.hour = hour; this.star = star; // the fish of the day: more of them, hungry at any hour
-    this.fish = []; this.events = []; this.bait = null; this.n = 0;
+    this.rain = this.fog = 0; /* how strong each is, 0 to 1 */ this.fish = []; this.events = []; this.bait = null; this.n = 0;
     for (let i = 0; i < COUNT; i++) this.add(true);
   }
   say(type, extra) { this.events.push({ type, ...extra }); }
@@ -28,7 +29,7 @@ export class Lake {
   add(seen = false, sp = null) {
     const r = this.rnd; sp ||= this.pickSpecies();
     const zone = sp.zones[Math.floor(r() * sp.zones.length)], z = this.zones[zone], a = r() * TAU, d = Math.sqrt(r()) * z.r;
-    const f = { id:++this.n, data:makeFish(sp, r), zone, x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d, head:r() * TAU,
+    const f = { id:++this.n, data:makeFish(sp, r, 1 + (LUCK - 1) * this.fog), zone, x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d, head:r() * TAU,
       v:.3, goal:null, state:'swim', t:0, show:seen ? 1 : 0, rise:4 + r() * 14, wary:0, looked:0 };
     if (this.spot.deep) f.y = f.home = this.level(f, sp.deep[0] + r() * (sp.deep[1] - sp.deep[0]));
     this.fish.push(f); return f;
@@ -45,7 +46,7 @@ export class Lake {
     let good = null;
     for (const f of this.fish) {
       const d = Math.hypot(f.x - x, f.z - z), L = f.data.len / 100;
-      if (d < .75 + L * .35 && !(f.y > 2.5)) { this.flee(f); this.say('scared', { fish:f }); }
+      if (d < (.75 + L * .35) * (1 - .35 * this.rain) /* rain hides the splash */ && !(f.y > 2.5)) { this.flee(f); this.say('scared', { fish:f }); }
       else if (d < 2.6 + L * .5) { f.looked = -1; good = f; } // landed right in front of it
     }
     if (good) { this.say('goodcast', { fish:good }); this.bait.good = good; }
@@ -91,7 +92,7 @@ export class Lake {
           const love = keen(sp, f.data.size, b.kind), dear = adores(sp, b.kind), d = Math.hypot(b.x - f.x, b.z - f.z);
           const lure = b.kind === 'minnow' ? .5 + 1.3 * b.move : b.kind === 'fly' ? (b.move < .1 ? 1.2 : .2) : 1 - .55 * b.move; // hunters want it moving, the rest want it still
           const see = (3.4 + 2.2 * (b.kind === 'minnow' ? b.move : 0)) * (f.looked < 0 ? 1.35 : 1) * (dear ? 1.4 : 1);
-          const hungry = (this.feeds(sp) ? 1 : .45) * (b.sink ? .1 : 1); // going past, hardly anyone bothers
+          const hungry = (this.feeds(sp) ? 1 : .45) * (b.sink ? .1 : 1) * (1 + 1.1 * this.rain); // going past, hardly anyone bothers
           if (d < see && f.mind !== b) { f.mind = b; f.wants = r() < tempted(sp, f.data.size, b.kind); }
           if (d < see && f.wants && r() < love * lure * hungry * (dear ? 1.5 : 1) * (f.looked < 0 ? 1.1 : .42) * dt) { b.by = f; f.state = 'come'; f.looked = 0; this.say('notice', { fish:f }); }
         }

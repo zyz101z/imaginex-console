@@ -1,5 +1,6 @@
 // The lake surface: a real mirror of the scene, bent by waves, with depth, rings, fish shapes and sun glitter.
 import * as THREE from 'three';
+import { RAIN, FOG } from './sky.mjs';
 import { fbm, noise } from './util.mjs';
 import { SPECIES } from './data.mjs';
 import { shadowShapes, SHAPE_W } from './fishmodel.mjs';
@@ -19,13 +20,16 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
   const depth = new THREE.DataTexture(dep, n, n); depth.magFilter = depth.minFilter = THREE.LinearFilter; depth.needsUpdate = true;
   const rt = new THREE.WebGLRenderTarget(512, 512, { type:THREE.HalfFloatType, samples:0 });
   const U = { refl:{ value:rt.texture }, M:{ value:new THREE.Matrix4() }, waves:{ value:waveTexture() }, depthT:{ value:depth }, time:{ value:0 }, size:{ value:size }, cz:{ value:cz },
-    sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
+    sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, rain:RAIN, mist:FOG, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
     shapeT:{ value:shapes() }, fish:{ value:[...Array(FISH)].map(() => new THREE.Vector4(0, 999, 0, 0)) }, fishA:{ value:[...Array(FISH)].map(() => new THREE.Vector4()) }, rings:{ value:[...Array(RINGS)].map(() => new THREE.Vector4(0, 0, -99, 0)) } };
   const mat = new THREE.ShaderMaterial({ transparent:true, uniforms:U,
     vertexShader:`uniform mat4 M; varying vec4 rp; varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; rp = M * p; gl_Position = projectionMatrix * viewMatrix * p; }`,
-    fragmentShader:`uniform sampler2D refl, waves, depthT, shapeT; uniform float time, size, cz, fogD, wind, clear, flow; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
+    fragmentShader:`uniform sampler2D refl, waves, depthT, shapeT; uniform float time, size, cz, fogD, wind, clear, flow, rain, mist; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
       uniform vec4 fish[${FISH}]; uniform vec4 fishA[${FISH}]; uniform vec4 rings[${RINGS}]; varying vec4 rp; varying vec3 w;
       vec3 W(vec2 p){ vec3 t = texture2D(waves, p).xyz; return vec3((t.xy - .502) * 2., t.z); }
+      // one drop in each square of the surface, over and over, each time somewhere else
+      vec2 drops(vec2 p, float size, float o){ vec2 g = p/size + o, i = floor(g), q = fract(g) - .5; float h = fract(sin(dot(i, vec2(127.1, 311.7)))*43758.5), u = time*1.15 + h*7., n = floor(u), a = u - n;
+        vec2 at = vec2(fract(h*91.7 + n*.618), fract(h*47.3 + n*.367)) - .5; vec2 v = (q - at*.5)*size; float d = length(v), e = d - a*size*.3; return v/max(d, .01) * sin(e*42.) * exp(-e*e*420.) * (1. - a)*(1. - a); }
       void main(){
         vec2 p = w.xz; float dist = length(w - cameraPosition);
         vec2 wp = p; p.x -= flow*time; // the surface runs with the current
@@ -36,6 +40,7 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
         float crest = 0.;
         for (int i = 0; i < ${RINGS}; i++) { vec4 r = rings[i]; float age = time - r.z; if (age > 0. && age < 4.5) { vec2 v = p - r.xy; float d = length(v), e = d - age*1.15;
           float k = sin(e*9.) * exp(-e*e*2.2) * exp(-age*.95) * r.w * smoothstep(0., .25, age + d); s += v/max(d, .05) * k * .5; crest += max(k, 0.); } }
+        if (rain > .01) s += (drops(p, .62, 0.) + drops(p, .83, 3.7)) * rain * .34 * smoothstep(26., 5., dist);
         vec3 N = normalize(vec3(-s.x, 1., -s.y)), V = normalize(cameraPosition - w);
         float depth = (texture2D(depthT, vec2(p.x/size + .5, (p.y - cz)/size + .5)).r*255. - 128.) / 20.;
         // fish seen from above, wobbling with the surface
@@ -60,7 +65,7 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
           col = mix(col, hor*.8 + sunC*.1 + .05, clamp(foam, 0., .85)); }
         float edge = smoothstep(.34, .0, depth + (c.z - .5)*.35 + .05*sin(time*.8 + a.z*9.)); col = mix(col, hor*.95 + .04, edge*.4);
         float al = mix(mix(.42, 1., smoothstep(0., 2.3, depth)), mix(.08, .36, smoothstep(0., 2.4, depth)), clear); al = max(al, F); al = max(al, m);
-        float fog = 1. - exp(-fogD*fogD*dist*dist); col = mix(col, hor, fog);
+        float fog = 1. - exp(-fogD*fogD*dist*dist); if (mist > .01) { /* banks of it drifting over the water, thinner over a fish */ float bank = W(wp*.011 + vec2(.006, .0022)*time).z*.6 + W(wp*.031 + vec2(.011, -.003)*time).z*.4; fog = max(fog, fog + (1. - fog) * mist * smoothstep(.36, .66, bank) * smoothstep(3., 15., dist) * .42); fog *= 1. - .5*m; al = max(al, fog*.7); } col = mix(col, hor, fog);
         gl_FragColor = vec4(col, al);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

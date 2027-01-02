@@ -163,13 +163,13 @@ export const COLORS = { // rare colourings
 export const inHours = ([a,b], t) => a < b ? t >= a && t < b : t >= a || t < b;
 
 export const worth = (sp, size, color) => Math.max(1, Math.round(sp.value * (.5 + 2.6 * size) * COLORS[color].mult));
-export function makeFish(sp, rnd) {
+export function makeFish(sp, rnd, luck = 1) { // luck: how many times as likely a rare color is
   const [lo, mode, hi] = sp.len;
   // most fish sit near the usual size, with a long thin tail of big ones
   const r = rnd();
   const len = r < .6 ? lo + (mode - lo) * Math.sqrt(r / .6) : mode + (hi - mode) * Math.pow((r - .6) / .4, 2.4);
   let color = 'normal', c = rnd();
-  for (const k of ['golden','pearl','midnight']) { if (c < COLORS[k].odds) { color = k; break; } c -= COLORS[k].odds; }
+  for (const k of ['golden','pearl','midnight']) { if (c < COLORS[k].odds * luck) { color = k; break; } c -= COLORS[k].odds * luck; }
   if (sp.legend) color = 'normal';
   const kg = sp.kgMax * Math.pow(len / hi, 3) * (.94 + .12 * rnd());
   const size = (len - lo) / (hi - lo); // 0..1

@@ -101,3 +101,9 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - **One issue a real day**, first one when the lake has a fish. Only real news, biggest first (`w`), one story per kind of fish; no news is "A Quiet Day on the Water". Letters name one thing that would help now. Twelve issues and 14 days of the chart are kept.
 - Next idea, not built: more people strolling the path as titles rise.
 - **Bug check (2027-01-01, before publishing):** births while away are told first; the depth gauge hides at My lake; no new buyer while a fish is on the card; income is worked out again every 5 s; decoration buttons stay off at the limit of 40; the camera leaves the trophy board however it is closed; a legend is "real" only once in the paper; a double click no longer sends a visitor away; a new title waits while a decoration is being placed.
+
+## Light rain and fog (2027-01-01, owner asked)
+- `src/weather.mjs` (pure rules, `test/weather.test.mjs`, and the falling drops). Clear about two thirds of the time; spells of 3.5 to 6 minutes with 7 to 12 clear between. It runs on the game clock (`PER_HOUR`), so skipping ahead moves it along. None in the lesson or before the third catch. Saved in `save.weather`; strength now in `WX` (sky.mjs), eased over ~6 s, shared by every place and My lake.
+- **Rain:** fish notice a bait sooner (`lake.rain`) and a splash scares them from less far. Ripples in the water shader. **Fog:** a new fish is 3 times as likely to have a rare color (`LUCK`), only for fish that arrive while it is foggy.
+- Casting, strike and fight are untouched. Sound: many small drops over a faint hush, steady on purpose (a swell sounds like waves); birds and crickets go quieter.
+- Owner: "the fog is not really noticable". Now about twice as thick, the mountains vanish in it (`FOG` uniform), banks drift over the water (water shader, thinner over fish shadows), and night fog is a pale moonlit blue.
