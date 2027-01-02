@@ -1,6 +1,6 @@
 // The fish of Stillwater, for its record boards. `max` is the heaviest the game can make (kg);
 // public/games/stillwater/test/records.test.mjs checks this list against the game's own data.
-export type FishRow = { id: string; name: string; at: "lake" | "river" | "quarry"; max: number; legend?: boolean };
+export type FishRow = { id: string; name: string; at: "lake" | "river" | "quarry" | "big"; max: number; legend?: boolean };
 export const FISH: FishRow[] = [
   { id: "bluegill", name: "Bluegill", at: "lake", max: 0.96 },
   { id: "perch", name: "Yellow Perch", at: "lake", max: 1.17 },
@@ -26,6 +26,14 @@ export const FISH: FishRow[] = [
   { id: "laker", name: "Lake Trout", at: "quarry", max: 28.62 },
   { id: "burbot", name: "Burbot", at: "quarry", max: 11.66 },
   { id: "foreman", name: "The Old Foreman", at: "quarry", max: 110.24, legend: true },
+  { id: "whitebass", name: "White Bass", at: "big", max: 2.54 },
+  { id: "drum", name: "Freshwater Drum", at: "big", max: 14.84 },
+  { id: "kokanee", name: "Kokanee Salmon", at: "big", max: 3.6 },
+  { id: "steelhead", name: "Steelhead", at: "big", max: 16.96 },
+  { id: "bowfin", name: "Bowfin", at: "big", max: 10.18 },
+  { id: "muskie", name: "Tiger Muskie", at: "big", max: 25.44 },
+  { id: "bluecat", name: "Blue Catfish", at: "big", max: 69.96 },
+  { id: "admiral", name: "The Admiral", at: "big", max: 118.72, legend: true },
 ];
 export type RecordRow = { nickname: string; kg: number; date: number };
 export type Board = Record<string, RecordRow[]>;

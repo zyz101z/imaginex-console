@@ -14,17 +14,17 @@ function waveTexture(n = 256) { // slope in r,g and height in b, tiling
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = (y * n + x) * 4; d[i] = 128 + 900 * (at(x + 1, y) - at(x - 1, y)); d[i + 1] = 128 + 900 * (at(x, y + 1) - at(x, y - 1)); d[i + 2] = 255 * at(x, y); d[i + 3] = 255; }
   const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
-export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5, clear = 0, flow = 0, stones = [] } = {}) {
-  const n = 256, dep = new Uint8Array(n * n * 4);
+export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5, clear = 0, flow = 0, stones = [], n = 256, plane:wide = size } = {}) { // wide: how far the drawn water reaches, when that is more than the chart of depths
+  const dep = new Uint8Array(n * n * 4);
   const sound = heightAt => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const h = heightAt((x / (n - 1) - .5) * size, cz + (y / (n - 1) - .5) * size), i = (y * n + x) * 4; dep[i] = Math.max(0, Math.min(255, 128 - h * 20)); dep[i + 3] = 255; } }; sound(heightAt);
   const depth = new THREE.DataTexture(dep, n, n); depth.magFilter = depth.minFilter = THREE.LinearFilter; depth.needsUpdate = true;
   const rt = new THREE.WebGLRenderTarget(512, 512, { type:THREE.HalfFloatType, samples:0 });
   const U = { refl:{ value:rt.texture }, M:{ value:new THREE.Matrix4() }, waves:{ value:waveTexture() }, depthT:{ value:depth }, time:{ value:0 }, size:{ value:size }, cz:{ value:cz },
-    sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, rain:RAIN, mist:FOG, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
+    sun:{ value:sky.lightDir }, sunC:{ value:new THREE.Color() }, deep:{ value:new THREE.Color() }, shal:{ value:new THREE.Color() }, hor:{ value:sky.hor }, fogD:{ value:.004 }, frame:{ value:new THREE.Vector4(0, 0, 1, 0) } /* where 0,0 lies in the lake, and cos and sin of its turn */, bow:{ value:0 }, rain:RAIN, mist:FOG, wind:{ value:1 }, clear:{ value:clear }, flow:{ value:flow }, stones:{ value:[...Array(8)].map((_, i) => new THREE.Vector3(...(stones[i] || [0, 0, 0]))) },
     shapeT:{ value:shapes() }, fish:{ value:[...Array(FISH)].map(() => new THREE.Vector4(0, 999, 0, 0)) }, fishA:{ value:[...Array(FISH)].map(() => new THREE.Vector4()) }, rings:{ value:[...Array(RINGS)].map(() => new THREE.Vector4(0, 0, -99, 0)) } };
   const mat = new THREE.ShaderMaterial({ transparent:true, uniforms:U,
     vertexShader:`uniform mat4 M; varying vec4 rp; varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; rp = M * p; gl_Position = projectionMatrix * viewMatrix * p; }`,
-    fragmentShader:`uniform sampler2D refl, waves, depthT, shapeT; uniform float time, size, cz, fogD, wind, clear, flow, rain, mist; uniform vec3 stones[8]; uniform vec3 sun, sunC, deep, shal, hor;
+    fragmentShader:`uniform sampler2D refl, waves, depthT, shapeT; uniform float time, size, cz, fogD, wind, clear, flow, rain, mist; uniform vec3 stones[8]; uniform vec4 frame; uniform float bow; uniform vec3 sun, sunC, deep, shal, hor;
       uniform vec4 fish[${FISH}]; uniform vec4 fishA[${FISH}]; uniform vec4 rings[${RINGS}]; varying vec4 rp; varying vec3 w;
       vec3 W(vec2 p){ vec3 t = texture2D(waves, p).xyz; return vec3((t.xy - .502) * 2., t.z); }
       // one drop in each square of the surface, over and over, each time somewhere else
@@ -32,17 +32,17 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
         vec2 at = vec2(fract(h*91.7 + n*.618), fract(h*47.3 + n*.367)) - .5; vec2 v = (q - at*.5)*size; float d = length(v), e = d - a*size*.3; return v/max(d, .01) * sin(e*42.) * exp(-e*e*420.) * (1. - a)*(1. - a); }
       void main(){
         vec2 p = w.xz; float dist = length(w - cameraPosition);
-        vec2 wp = p; p.x -= flow*time; // the surface runs with the current
+        vec2 mine = p; p = frame.xy + vec2(p.x*frame.z + p.y*frame.w, p.y*frame.z - p.x*frame.w); vec2 wp = p, g = p; p.x -= flow*time; // the surface runs with the current
         vec3 a = W(p*.021 + vec2(.006, .009)*time), b = W(p*.067 + vec2(-.013, .008)*time), c = W(p*.23 + vec2(.02, -.027)*time);
         float gust = smoothstep(.35, .7, W(p*.006 + vec2(.004, .002)*time).z);
         vec2 s = (a.xy*.035 + b.xy*.035*smoothstep(90., 10., dist) + c.xy*.02*smoothstep(28., 3., dist)) * (.3 + .9*gust) * wind;
-        vec3 rush = flow > 0. ? W(p*vec2(.045, .21)) * .55 + W(p*vec2(.13, .5) + 4.) * .45 : vec3(0.); p = wp;
+        vec3 rush = flow > 0. ? W(p*vec2(.045, .21)) * .55 + W(p*vec2(.13, .5) + 4.) * .45 : vec3(0.); s = vec2(s.x*frame.z - s.y*frame.w, s.x*frame.w + s.y*frame.z); p = mine;
         float crest = 0.;
         for (int i = 0; i < ${RINGS}; i++) { vec4 r = rings[i]; float age = time - r.z; if (age > 0. && age < 4.5) { vec2 v = p - r.xy; float d = length(v), e = d - age*1.15;
           float k = sin(e*9.) * exp(-e*e*2.2) * exp(-age*.95) * r.w * smoothstep(0., .25, age + d); s += v/max(d, .05) * k * .5; crest += max(k, 0.); } }
-        if (rain > .01) s += (drops(p, .62, 0.) + drops(p, .83, 3.7)) * rain * .34 * smoothstep(26., 5., dist);
+        if (rain > .01) s += (drops(g, .62, 0.) + drops(g, .83, 3.7)) * rain * .34 * smoothstep(26., 5., dist);
         vec3 N = normalize(vec3(-s.x, 1., -s.y)), V = normalize(cameraPosition - w);
-        float depth = (texture2D(depthT, vec2(p.x/size + .5, (p.y - cz)/size + .5)).r*255. - 128.) / 20.;
+        float depth = (texture2D(depthT, vec2(g.x/size + .5, (g.y - cz)/size + .5)).r*255. - 128.) / 20.;
         // fish seen from above, wobbling with the surface
         float m = 0.; vec2 q = p + s*1.6; vec2 away = normalize(p - cameraPosition.xz); float fat = 1. - 1./(1. + dist*.07); // seen this low a fish would be a sliver, so it is drawn rounder with distance
         for (int i = 0; i < ${FISH}; i++) { vec4 f = fish[i]; vec2 v = q - f.xy; v -= away*dot(v, away)*fat; if (f.w > 0. && dot(v, v) < f.w*f.w*1.3) {
@@ -63,6 +63,7 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
           float foam = smoothstep(1.25, .35, depth) * smoothstep(.5, .66, rush.z) * .75;
           for (int i = 0; i < 8; i++) { vec3 o = stones[i]; if (o.z > 0.) { vec2 v = (p - o.xy)/o.z; float ring = exp(-pow(length(v) - 1.05, 2.)*14.); float tail = smoothstep(.4, 1.2, v.x) * smoothstep(7., 1., v.x) * exp(-pow(abs(v.y) - .55 - v.x*.09, 2.)*9.); foam = max(foam, max(ring*.8, tail) * smoothstep(.38, .62, rush.z)); } }
           col = mix(col, hor*.8 + sunC*.1 + .05, clamp(foam, 0., .85)); }
+        if (bow > .02) { /* the water she pushes aside: a white lip along each side, spreading as it goes */ float run = p.y + 3.2, side = abs(p.x) - .25 - 1.15*(1. - exp(-max(run, 0.)*.9)) - max(run, 0.)*.13*bow; float froth = W(vec2(g.x*.5, g.y*.5) + time*.02).z*.6 + W(g*1.3 - time*.05).z*.4; float lip = exp(-side*side*(side > 0. ? 7./(1. + run*.5) : 30.)) * smoothstep(-.4, .8, run) * exp(-max(run, 0.)*.1); col = mix(col, hor*.8 + sunC*.12 + .06, clamp(lip * smoothstep(.34, .62, froth) * bow * 1.1, 0., .85)); }
         float edge = smoothstep(.34, .0, depth + (c.z - .5)*.35 + .05*sin(time*.8 + a.z*9.)); col = mix(col, hor*.95 + .04, edge*.4);
         float al = mix(mix(.42, 1., smoothstep(0., 2.3, depth)), mix(.08, .36, smoothstep(0., 2.4, depth)), clear); al = max(al, F); al = max(al, m);
         float fog = 1. - exp(-fogD*fogD*dist*dist); if (mist > .01) { /* banks of it drifting over the water, thinner over a fish */ float bank = W(wp*.011 + vec2(.006, .0022)*time).z*.6 + W(wp*.031 + vec2(.011, -.003)*time).z*.4; fog = max(fog, fog + (1. - fog) * mist * smoothstep(.36, .66, bank) * smoothstep(3., 15., dist) * .42); fog *= 1. - .5*m; al = max(al, fog*.7); } col = mix(col, hor, fog);
@@ -70,13 +71,14 @@ export function makeWater(scene, sky, heightAt, { size = 200, cz = -31, res = .5
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size, 1, 1).rotateX(-Math.PI / 2), mat); mesh.position.set(0, 0, cz); mesh.renderOrder = 1; scene.add(mesh);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide, 1, 1).rotateX(-Math.PI / 2), mat); mesh.position.set(0, 0, cz); mesh.renderOrder = 1; scene.add(mesh);
   // the mirror picture
   const vc = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), cp = new THREE.Vector4(), q = new THREE.Vector4(), pos = new THREE.Vector3(), tgt = new THREE.Vector3(), up = new THREE.Vector3(), rot = new THREE.Matrix4();
   let ri = 0;
   const api = { mesh, U, rt, res, resound(f) { sound(f); depth.needsUpdate = true; },
     resize(w, h) { rt.setSize(Math.max(64, Math.floor(w * api.res)), Math.max(64, Math.floor(h * api.res))); },
     ring(x, z, amp = 1) { U.rings.value[ri].set(x, z, U.time.value, amp); ri = (ri + 1) % RINGS; },
+    slide(x, z, turn) { const c = Math.cos(turn), s = Math.sin(turn); for (const r of U.rings.value) { const a = r.x - x, b = r.y - z; r.x = a * c - b * s; r.y = a * s + b * c; } }, // the boat moved: rings stay where they were on the lake
     mirror(renderer, cam) {
       pos.setFromMatrixPosition(cam.matrixWorld); rot.extractRotation(cam.matrixWorld);
       tgt.set(0, 0, -1).applyMatrix4(rot).add(pos); up.set(0, 1, 0).applyMatrix4(rot);

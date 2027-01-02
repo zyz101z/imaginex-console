@@ -1,4 +1,4 @@
-// Plays thousands of fights with pretend players of different skill.  node test/fight.test.mjs [fights per cell] [lake|river|quarry|gear]
+// Plays thousands of fights with pretend players of different skill.  node test/fight.test.mjs [fights per cell] [lake|river|quarry|big|gear]
 import { speciesAt, SPOTS, byId, makeFish } from '../src/data.mjs';
 import { Fight, STEP } from '../src/fight.mjs';
 import { fightGear } from '../src/gear.mjs';
@@ -57,6 +57,6 @@ ok(SPECIES.every(s => res.expert[s.id] >= res.beginner[s.id]), 'skill always hel
 ok(SPECIES.slice(2).every(s => res.masher[s.id] < .3), 'holding the button does not work past the small fish');
 ok(SPECIES.every(s => res.idle[s.id] < .02), 'doing nothing never lands a fish');
 ok(SPECIES.slice(spot === 'lake' ? 4 : 5).every(s => res.tapper[s.id] < .45), 'tapping in a fixed rhythm does not beat the big fish');
-ok((k => len.nosteer[k] > len.expert[k] * 1.5 || res.nosteer[k] < res.expert[k] - .3)({ lake:'pike', river:'salmon', quarry:'striper' }[spot]), 'pulling the other way is what beats a runner');
+ok((k => len.nosteer[k] > len.expert[k] * 1.5 || res.nosteer[k] < res.expert[k] - .3)({ lake:'pike', river:'salmon', quarry:'striper', big:'muskie' }[spot]), 'pulling the other way is what beats a runner');
 ok(len.expert[SPECIES[0].id] < 22 && len.expert[LEG] > 42 && len.expert[LEG] < 130, 'small fish are quick, the legend takes a while');
 process.exit(bad ? 1 : 0);

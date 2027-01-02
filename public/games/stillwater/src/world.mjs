@@ -113,7 +113,7 @@ function trees(scene, q, renderer) {
 // one tree of its own, for a garden or an island
 const soloM = once(() => sway(new THREE.MeshStandardMaterial({ map:leafTex(), vertexColors:true, alphaTest:.4, side:THREE.DoubleSide, roughness:.8 }), '.02', 'position.y', .9)), soloG = once(() => leafyGeo(rng(6), 9, 13));
 export function oneTree(h, color) { const g = new THREE.Group(), m = soloM().clone(); m.onBeforeCompile = soloM().onBeforeCompile; m.color.set(color); const a = new THREE.Mesh(soloG(), m), t = new THREE.Mesh(new THREE.CylinderGeometry(.01, .026, .7, 8).translate(0, .34, 0), new THREE.MeshStandardMaterial({ color:'#6b5138', roughness:1 })); a.castShadow = a.receiveShadow = t.castShadow = true; g.add(a, t); g.scale.setScalar(h); return g; }
-export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, heightAt }) {
+export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, heightAt, dull = false }) { // dull: no glare on the distant firs when you look toward the sun
   const ft = firTex(), c = new THREE.Color();
   const fm = sway(new THREE.MeshStandardMaterial({ map:ft, vertexColors:true, alphaTest:.24, side:THREE.DoubleSide, roughness:.95 }), '.012'), hi = q > .7;
   const shapes = [firGeo(rng(2), hi ? 17 : 10, hi ? 9 : 6, 1.5, .25), firGeo(rng(5), hi ? 18 : 10, hi ? 8 : 6, 1.12, .2), firGeo(rng(9), hi ? 13 : 9, hi ? 9 : 6, 1.62, .45)], trunkG = new THREE.CylinderGeometry(.005, .019, 1, 7).translate(0, .5, 0), trunkM = new THREE.MeshStandardMaterial({ color:'#57432f', roughness:1 });
@@ -129,7 +129,7 @@ export function plantTrees(scene, q, renderer, { r, firs, leafy, far, shrubs, he
   // distant firs: two crossed pictures each
   const pt = photo(renderer, fir.geometry, ft);
   const up = () => new THREE.Vector3(0, 1, .2).normalize(), pg = merge([0, 1].map(i => card(.9, 1.04, g => { g.translate(0, .5, 0); g.rotateY(i * Math.PI / 2); }, up)));
-  const ffm = new THREE.MeshStandardMaterial({ map:pt, alphaTest:.3, side:THREE.DoubleSide, roughness:1 }); ffm.onBeforeCompile = s => { s.fragmentShader = evenly(s.fragmentShader); };
+  const ffm = dull ? new THREE.MeshLambertMaterial({ map:pt, alphaTest:.3, side:THREE.DoubleSide }) : new THREE.MeshStandardMaterial({ map:pt, alphaTest:.3, side:THREE.DoubleSide, roughness:1 }); ffm.onBeforeCompile = s => { s.fragmentShader = evenly(s.fragmentShader); };
   const ff = new THREE.InstancedMesh(pg, ffm, far.length);
   far.forEach(([x, z, h], i) => { place(ff, i, x, heightAt(x, z) - .4, z, r() * 6, h * .95, h, h * .95); ff.setColorAt(i, c.setHSL(.24 + r() * .12, .3, .5 + r() * .28)); });
   const bushes = shrubs();

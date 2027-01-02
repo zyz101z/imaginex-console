@@ -82,7 +82,7 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - New here: depth. Each kind has `deep:[from, to]`. The bait sinks at 1.3 m/s (`SINK`); a click stops it, holding reels in and lifts it. A fish only cares within 2 m (`REACH`) of its own depth, and hardly at all while the bait goes past. Stopping beside the fish: 89% bites, near the top 28%, on the floor 49%. Casting, strike and fight are unchanged.
 - Shadows get fainter and softer with depth. The gauge on the right shows the bait, the floor and fish within 5.5 m.
 - Sounds: the same birds, fewer, with owls and drips. No new steady sound, no loon, no laps.
-- Later ideas: golf course pond (lost balls to hook), the big lake with a boat (this depth system is ready for it), ice fishing.
+- Later ideas: golf course pond (lost balls to hook), ice fishing.
 
 ## Rare color page (2027-01-01, owner said yes)
 - Fish book has two pages: Your biggest, and Rare colors: 21 kinds (no legends) x golden, pearl, midnight = 63. Rules in `park.mjs` (`found`, `rareCount`, `statues`, `tally`), tested in `test/rare.test.mjs`. It reads `book[kind].colors`, so older finds are already there.
@@ -107,3 +107,11 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - **Rain:** fish notice a bait sooner (`lake.rain`) and a splash scares them from less far. Ripples in the water shader. **Fog:** a new fish is 3 times as likely to have a rare color (`LUCK`), only for fish that arrive while it is foggy.
 - Casting, strike and fight are untouched. Sound: many small drops over a faint hush, steady on purpose (a swell sounds like waves); birds and crickets go quieter.
 - Owner: "the fog is not really noticable". Now about twice as thick, the mountains vanish in it (`FOG` uniform), banks drift over the water (water shader, thinner over fish shadows), and night fog is a pale moonlit blue.
+
+## Farwater, the big lake with a boat (built 2027-01-01, owner: "Yes, lets do it")
+- Fourth place, $8,000. You start at a jetty in a wooden launch (quiet electric motor, so no engine sound, only water along the hull; waves are saved for this lake). Hold the mouse, Space, W or Go to drive; point, drag or A/D to steer. F or "Fish here" stops her; "Start the boat" sets off again.
+- **The trick that keeps fishing unchanged:** the boat is always at 0,0 facing -z, and the whole lake (group `G`) moves and turns under it. `HULL` (data.mjs) is her real place, `toWorld`/`toLocal` convert. Casting, bites and fights are the same code as everywhere. The sky turns through `sky.turn`, the waves through the water's `frame` uniform, rings through `water.slide`.
+- `src/voyage.mjs`: pure rules. Eleven schools wander between zones, can be fished out and turn up elsewhere. The finder shows schools within 65 m; gulls circle over fish near the top by day; leaping fish give others away. When you stop, `around()` hands the nearby schools to a normal `Lake` (its `local` mode), and `leave()` gives the rest back. `berth()` turns her to face the fish and keeps her off the shore.
+- `src/farwater.mjs`: land, Pine Island, lighthouse (beam at night and in fog), the wrecked steamer, buoys, gulls, mist, the boat, the chart.
+- Eight fish: white bass, freshwater drum, kokanee, steelhead, bowfin, tiger muskie, blue catfish, and the legend The Admiral (the steamer, at night).
+- States `boat` (driving) and `moor` (1.5 s coming to rest). Loading always starts at the jetty. Tests: `test/voyage.test.mjs`, `node test/fight.test.mjs 300 big`.

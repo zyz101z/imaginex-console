@@ -7,11 +7,11 @@ const TAU = Math.PI * 2;
 const turn = (a, b, m) => { let d = ((b - a + Math.PI) % TAU + TAU) % TAU - Math.PI; return a + Math.max(-m, Math.min(m, d)); };
 
 export class Lake {
-  constructor(rnd = Math.random, hour = 6.5, spot = 'lake', star = '') {
+  constructor(rnd = Math.random, hour = 6.5, spot = 'lake', star = '', local = null) { // local: the water round an anchored boat (voyage.mjs)
     this.spot = SPOTS[spot]; this.zones = this.spot.zones; this.kinds = speciesAt(spot);
     this.rnd = rnd; this.hour = hour; this.star = star; // the fish of the day: more of them, hungry at any hour
     this.rain = this.fog = 0; /* how strong each is, 0 to 1 */ this.fish = []; this.events = []; this.bait = null; this.n = 0;
-    for (let i = 0; i < COUNT; i++) this.add(true);
+    this.local = local; if (local) { const Z = local.zone; this.kinds = this.kinds.filter(s => s.zones.includes(Z)); this.zones = { [Z]:{ x:0, z:-17, r:9 } }; for (const g of local.groups) for (const f of g.fish) this.join(f, g); for (let i = 0; i < 3; i++) this.add(true); } else for (let i = 0; i < COUNT; i++) this.add(true);
   }
   say(type, extra) { this.events.push({ type, ...extra }); }
   drain() { const e = this.events; this.events = []; return e; }
@@ -26,9 +26,11 @@ export class Lake {
     for (const [s, w] of list) { n -= w; if (n <= 0) return s; }
     return this.kinds[0];
   }
+  join(f, g) { const q = { id:++this.n, data:f.data, zone:'', group:g, x:f.x, z:f.z, head:this.rnd() * TAU, v:.3, goal:null, state:'swim', t:0, show:1, rise:4 + this.rnd() * 14, wary:0, looked:0 }; q.y = q.home = this.level(q, f.y); this.fish.push(q); return q; }
   add(seen = false, sp = null) {
-    const r = this.rnd; sp ||= this.pickSpecies();
-    const zone = sp.zones[Math.floor(r() * sp.zones.length)], z = this.zones[zone], a = r() * TAU, d = Math.sqrt(r()) * z.r;
+    const r = this.rnd; if (this.local && !sp) { const g = this.local.groups.find(g => g.left > 0 && this.fish.filter(f => f.group === g).length < 6); if (g) { g.left--; const a = r() * TAU, q = this.join({ data:makeFish(byId[g.kind], r, 1 + (LUCK - 1) * this.fog), x:g.x + Math.cos(a) * g.r, z:g.z + Math.sin(a) * g.r, y:byId[g.kind].deep[0] + r() * (byId[g.kind].deep[1] - byId[g.kind].deep[0]) }, g); q.show = 0; return q; } if (this.fish.filter(f => !f.group).length >= 3) return null; }
+    sp ||= this.pickSpecies();
+    const zone = this.local ? this.local.zone : sp.zones[Math.floor(r() * sp.zones.length)], z = this.zones[zone], a = r() * TAU, d = Math.sqrt(r()) * z.r;
     const f = { id:++this.n, data:makeFish(sp, r, 1 + (LUCK - 1) * this.fog), zone, x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d, head:r() * TAU,
       v:.3, goal:null, state:'swim', t:0, show:seen ? 1 : 0, rise:4 + r() * 14, wary:0, looked:0 };
     if (this.spot.deep) f.y = f.home = this.level(f, sp.deep[0] + r() * (sp.deep[1] - sp.deep[0]));
@@ -83,7 +85,7 @@ export class Lake {
       if ((f.rise -= dt) < 0) { f.rise = 9 + r() * 16; if (f.state === 'swim') this.say('rise', { fish:f }); }
       if (this.spot.deep) { const to = this.level(f, b && b.by === f ? b.y : f.home), m = (b?.by === f ? 1.9 : .5) * dt; f.y += Math.max(-m, Math.min(m, to - f.y)); }
       if (f.state === 'swim') {
-        const z = this.zones[f.zone];
+        const z = f.group || this.zones[f.zone];
         if (!f.goal || Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .8) { const a = r() * TAU, d = Math.sqrt(r()) * z.r; f.goal = { x:z.x + Math.cos(a) * d, z:z.z + Math.sin(a) * d }; f.pace = .25 + r() * .45; }
         if (this.spot.flow && (f.rest = (f.rest ?? 0) - dt) > 0) { f.head = turn(f.head, Math.PI, 2 * dt); f.v *= 1 - Math.min(1, dt * 2); } // holding still, nose into the current
         else { this.swim(f, f.goal.x, f.goal.z, f.pace, 1.3, dt); if (this.spot.flow && Math.hypot(f.goal.x - f.x, f.goal.z - f.z) < .9) f.rest = 4 + r() * 8; }
@@ -116,7 +118,7 @@ export class Lake {
         if ((f.t -= dt) <= 0) { f.state = 'swim'; f.goal = null; }
       }
     }
-    if (this.fish.length < COUNT && r() < dt * .25) this.add();
+    if (this.fish.length < COUNT && r() < dt * (this.local ? .1 : .25)) this.add();
   }
   swim(f, x, z, pace, rate, dt, stop = 0) {
     const d = Math.hypot(x - f.x, z - f.z);
@@ -126,7 +128,7 @@ export class Lake {
   }
   // swap tired-hours fish for the ones that feed now, out at the edges, a little at a time
   turnover() {
-    const off = this.fish.filter(f => f.state === 'swim' && !this.feeds(byId[f.data.sp]));
+    if (this.local) return; const off = this.fish.filter(f => f.state === 'swim' && !this.feeds(byId[f.data.sp]));
     if (off.length) { this.remove(off[Math.floor(this.rnd() * off.length)]); this.add(); }
   }
 }

@@ -50,6 +50,22 @@ const LOOK = {
     back:'#4a3f22', side:'#8a7440', belly:'#e4d9b4', fin:'#6b5930', draw:'patches', bar:'rgba(40,28,10,.55)', smooth:true },
   foreman:{ top:[.018,.06,.096,.112,.1,.08,.054,.036], bot:[.024,.066,.108,.126,.106,.08,.052,.034], wide:[.05,.105,.108,.094,.072,.05,.029,.015], dorsal:[[.3,.4,.12,'sail']], adipose:[.78,.042], anal:[.58,.86,.08], tail:['fork',.17,.165,.34], pec:[.15,.05], eye:[.11,.026,.009], barbels:3, smooth:true, mouth:.1,
     back:'#2b3236', side:'#56605f', belly:'#c9c6b4', fin:'#3b4446', draw:'old' },
+  whitebass:{ top:[.014,.06,.112,.138,.132,.1,.06,.038], bot:[.018,.06,.104,.124,.116,.086,.053,.036], wide:[.015,.044,.06,.064,.055,.04,.025,.014], dorsal:[[.3,.52,.1,'spiny'],[.55,.74,.095,'soft']], anal:[.62,.77,.09], tail:['fork',.17,.17,.36], pec:[.13,.036], eye:[.09,.032,.025], mouth:.09,
+    back:'#4c5f66', side:'#dfe5e2', belly:'#ffffff', fin:'#8b979c', draw:'lines' },
+  drum:{ top:[.018,.08,.142,.158,.138,.104,.064,.036], bot:[.022,.06,.09,.104,.1,.078,.048,.032], wide:[.018,.05,.066,.07,.06,.043,.026,.014], dorsal:[[.28,.48,.1,'spiny'],[.48,.86,.085,'soft']], anal:[.64,.73,.08], tail:['fork',.15,.13,.05], pec:[.16,.04], eye:[.09,.035,.022],
+    back:'#5c5f6a', side:'#aeb1b6', belly:'#f3f1ea', fin:'#6f7078', draw:'scales', fine:true },
+  kokanee:{ top:[.014,.052,.1,.13,.122,.09,.054,.037], bot:[.02,.055,.092,.11,.1,.074,.047,.034], wide:[.015,.043,.06,.064,.057,.042,.025,.014], dorsal:[[.43,.57,.085,'soft']], adipose:[.8,.03], anal:[.67,.8,.08], tail:['fork',.15,.15,.24], pec:[.13,.04], eye:[.085,.02,.018], mouth:.13,
+    back:'#a3241b', side:'#d8382a', belly:'#e8796a', fin:'#a8322a', head:'#3f6a3c', draw:'plain' },
+  steelhead:{ top:[.013,.046,.082,.102,.1,.079,.05,.035], bot:[.017,.05,.082,.1,.094,.07,.045,.033], wide:[.014,.04,.057,.062,.057,.042,.025,.014], dorsal:[[.43,.57,.085,'soft']], adipose:[.8,.03], anal:[.68,.79,.065], tail:['fork',.16,.155,.16], pec:[.12,.036], eye:[.08,.018,.016], mouth:.11,
+    back:'#39566a', side:'#d6dcde', belly:'#ffffff', fin:'#8f9ca2', draw:'trout', stripe:'#e58fa0', few:true },
+  bowfin:{ top:[.018,.052,.078,.088,.086,.078,.064,.046], bot:[.022,.056,.08,.09,.086,.072,.056,.042], wide:[.03,.064,.07,.068,.06,.05,.036,.02], dorsal:[[.34,.93,.065,'soft']], anal:[.66,.78,.05], tail:['fork',.15,.12,-.22], pec:[.14,.05], eye:[.08,.024,.014], mouth:.13,
+    back:'#3c4524', side:'#7d8142', belly:'#dfe0ae', fin:'#4f6a3a', draw:'patches', bar:'rgba(28,34,12,.42)' },
+  muskie:{ top:[.015,.044,.068,.082,.086,.083,.065,.034], bot:[.021,.044,.064,.079,.083,.077,.057,.032], wide:[.03,.043,.053,.058,.058,.049,.032,.014], dorsal:[[.76,.91,.09,'soft']], anal:[.78,.91,.08], tail:['fork',.15,.14,.36], pec:[.225,.048], eye:[.14,.015,.014], mouth:.145,
+    back:'#5a5a34', side:'#b9ad72', belly:'#f3eed6', fin:'#a5552f', draw:'tiger' },
+  bluecat:{ top:[.02,.062,.102,.128,.11,.082,.053,.036], bot:[.024,.06,.1,.118,.1,.074,.048,.033], wide:[.04,.09,.1,.09,.07,.048,.028,.015], dorsal:[[.3,.4,.12,'sail']], adipose:[.78,.042], anal:[.54,.87,.085], tail:['fork',.18,.17,.46], pec:[.14,.045], eye:[.1,.02,.011], barbels:3, smooth:true,
+    back:'#3f566e', side:'#8297ab', belly:'#eef1f2', fin:'#4f667e', draw:'plain' },
+  admiral:{ top:[.014,.05,.082,.1,.099,.083,.055,.037], bot:[.022,.056,.086,.102,.097,.076,.05,.035], wide:[.022,.052,.066,.07,.063,.048,.029,.016], dorsal:[[.46,.59,.085,'soft']], adipose:[.8,.038], anal:[.69,.81,.085], tail:['fork',.165,.165,.24], pec:[.14,.048], eye:[.09,.018,.012], mouth:.15, smooth:true,
+    back:'#3b2f33', side:'#8d4a35', belly:'#d9b59a', fin:'#b0281f', draw:'old' },
   minnow:{ top:[.016,.05,.078,.09,.085,.068,.045,.03], bot:[.018,.055,.085,.098,.088,.066,.042,.028], wide:[.014,.04,.05,.052,.046,.034,.02,.012], dorsal:[[.42,.55,.09,'soft']], anal:[.62,.74,.07], tail:['fork',.18,.15,.4], pec:[.12,.032], eye:[.085,.016,.026],
     back:'#4f7486', side:'#dfeaf0', belly:'#ffffff', fin:'#b9ccd2', draw:'plain' },
   moonjaw:{ top:[.01,.032,.068,.09,.095,.09,.07,.036], bot:[.02,.04,.068,.088,.094,.085,.062,.034], wide:[.026,.04,.056,.066,.066,.054,.034,.015], dorsal:[[.75,.91,.1,'soft']], anal:[.77,.91,.09], tail:['fork',.16,.165,.38], pec:[.225,.055], eye:[.145,.018,.015], mouth:.155,
@@ -64,7 +80,7 @@ function palette(L, color) {
   if (color === 'golden') { shift('back', '#d98310', .86); shift('side', '#ffc12e', .88); shift('belly', '#fff0b0', .8); shift('fin', '#ff9a1f', .85); o.bar = 'rgba(190,80,8,.5)'; o.stripe = '#ff7a2a'; }
   if (color === 'pearl') { shift('back', '#e9dfe2', .9); shift('side', '#fbf3f1', .92); shift('belly', '#ffffff', .9); shift('fin', '#f6c9cb', .9); o.bar = 'rgba(214,150,160,.35)'; o.stripe = '#ffa9b6'; o.eyeC = '#e0455c'; }
   if (color === 'midnight') { shift('back', '#0a0d1c', .9); shift('side', '#1f2a58', .9); shift('belly', '#4d5a96', .88); shift('fin', '#161b3c', .9); o.bar = 'rgba(4,6,18,.7)'; o.stripe = '#7a5cff'; o.eyeC = '#a8c8ff'; }
-  if (o.dfin && color !== 'normal') o.dfin = o.fin;
+  if (o.dfin && color !== 'normal') o.dfin = o.fin; if (color !== 'normal') delete o.head;
   return o;
 }
 // the skin: u runs nose to tail, v runs from the back (0) to the belly (1)
@@ -72,10 +88,12 @@ function paint(L, seed, k = 1) {
   const W = 1024, H = 512, mk = () => { const c = document.createElement('canvas'); c.width = W * k; c.height = H * k; c.getContext('2d').scale(k, k); return c; }, a = mk(), b = mk(), x = a.getContext('2d'), y = b.getContext('2d'), r = rng(seed + 11);
   const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, L.back); g.addColorStop(.2, L.back); g.addColorStop(.46, L.side); g.addColorStop(.66, L.side); g.addColorStop(.84, L.belly); g.addColorStop(1, L.belly); x.fillStyle = g; x.fillRect(0, 0, W, H);
   y.fillStyle = '#808080'; y.fillRect(0, 0, W, H);
-  const HEAD = L.draw === 'pike' || L.draw === 'moon' ? 270 : 225;
+  const HEAD = ['pike', 'moon', 'tiger'].includes(L.draw) ? 270 : 225;
   // soft mottling
   for (let i = 0; i < 900; i++) { const px = r() * W, py = r() * H, s = 6 + r() * 26; x.fillStyle = r() < .5 ? 'rgba(0,0,0,.028)' : 'rgba(255,255,235,.03)'; x.beginPath(); x.ellipse(px, py, s * 1.5, s, 0, 0, 7); x.fill(); }
   const blob = (px, py, rx, ry, c, rot = 0) => { x.fillStyle = c; x.beginPath(); x.ellipse(px, py, rx, ry, rot, 0, 7); x.fill(); };
+  if (L.head) { const h = x.createLinearGradient(0, 0, HEAD + 40, 0); h.addColorStop(0, L.head); h.addColorStop(.8, L.head); h.addColorStop(1, 'rgba(63,106,60,0)'); x.fillStyle = h; x.fillRect(0, 0, HEAD + 40, H * .8); }
+  if (L.draw === 'tiger') for (let i = 0; i < 17; i++) { const px = HEAD - 10 + i * 46 + r() * 10; for (let k = 0; k < 15; k++) if (r() < .93) blob(px + Math.sin(k * .7 + i) * 9 + k * 1.5, H * .04 + k * 24, 8 + r() * 6, 17 + r() * 6, 'rgba(44,38,14,.5)', .15); }
   if (L.draw === 'bars') for (let i = 0; i < L.bars; i++) { const px = HEAD + 40 + i * (W - HEAD - 110) / (L.bars - 1), w = 26 + r() * 14, len = H * (L.taper ? .66 : .74) * (.88 + r() * .2); for (let k = 0; k < 26; k++) { const t = k / 26; x.globalAlpha = .34 * (1 - t * t * .55); blob(px + Math.sin(t * 5 + i) * 7, t * len, w * (L.taper ? 1.1 - t * .85 : 1 - t * .35), len / 17, L.bar); } x.globalAlpha = 1; }
   if (L.draw === 'trout') { const s = x.createLinearGradient(0, H * .37, 0, H * .65); s.addColorStop(0, 'rgba(0,0,0,0)'); s.addColorStop(.5, L.stripe); s.addColorStop(1, 'rgba(0,0,0,0)'); x.globalAlpha = .72; x.fillStyle = s; x.fillRect(70, H * .37, W, H * .28); x.globalAlpha = 1; for (let i = 0; i < (L.few ? 150 : 620); i++) { const px = 90 + r() * (W - 90), py = Math.pow(r(), 1.5) * H * .64, s = (2.4 + r() * 3.6); if (px < HEAD && r() < .6) continue; blob(px, py, s, s * .95, 'rgba(22,24,20,.82)'); } }
   if (L.draw === 'char') { for (let i = 0; i < 260; i++) { const px = HEAD - 20 + r() * (W - HEAD), py = H * (.04 + r() * .58); if (py < H * .24) { x.strokeStyle = 'rgba(190,206,130,.55)'; x.lineWidth = 4; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 12, py + 9, px + 24, py - 3); x.stroke(); } else blob(px, py, 5 + r() * 5, 5 + r() * 4, 'rgba(226,218,140,.72)'); } for (let i = 0; i < 34; i++) { const px = HEAD + r() * (W - HEAD - 30), py = H * (.36 + r() * .26); blob(px, py, 11, 10, 'rgba(96,140,196,.85)'); blob(px, py, 5.5, 5, '#e0303a'); } }

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { lerp, clamp } from './util.mjs';
 // the weather over every place at once: how strong, 0 to 1 (weather.mjs says when)
 export const WX = { rain:0, fog:0 }, RAIN = { value:0 }, FOG = { value:0 };
-const grey = new THREE.Color(), lum = c => c.r * .3 + c.g * .55 + c.b * .15;
+const Y = new THREE.Vector3(0, 1, 0), grey = new THREE.Color(), lum = c => c.r * .3 + c.g * .55 + c.b * .15;
 // hour, top of sky, horizon, glow round the sun, sun light, its strength, ambient sky, ambient ground, its strength, mist, cloud colour
 const K = [
   [0,   '#050b1f','#132443','#2a3f66','#8fb0e8',1.15,'#48659e','#1a2838',1.25,.35,'#1a2745'],
@@ -56,7 +56,7 @@ export function makeSky(scene) {
   const c = light.shadow.camera; c.left = -34; c.right = 34; c.top = 34; c.bottom = -34; c.near = 1; c.far = 190; light.shadow.bias = -.0006; light.shadow.normalBias = .05; light.shadow.radius = 3;
   const hemi = new THREE.HemisphereLight('#fff', '#333', 1); scene.add(light, light.target, hemi);
   light.target.position.set(0, 0, -12);
-  const S = { U, dome, light, hemi, hour:6.5, mist:0, night:0, hor:U.hor.value, sunDir:new THREE.Vector3(), lightDir:new THREE.Vector3() };
+  const S = { U, dome, light, hemi, turn:0 /* which way the boat points: the sky turns with the lake */, hour:6.5, mist:0, night:0, hor:U.hor.value, sunDir:new THREE.Vector3(), lightDir:new THREE.Vector3() };
   S.set = (hour) => {
     hour = ((hour % 24) + 24) % 24; S.hour = hour;
     let i = 0; while (K[i + 1][0] < hour) i++;
@@ -65,9 +65,9 @@ export function makeSky(scene) {
     light.color.copy(pick(4, a, b, t)); hemi.color.copy(pick(6, a, b, t)); hemi.groundColor.copy(pick(7, a, b, t)); hemi.intensity = pick(8, a, b, t); S.mist = pick(9, a, b, t);
     // the sun comes up over the right shore and goes down behind the left one, always in front of you
     const ang = (hour - 5.6) / (19.5 - 5.6) * Math.PI;
-    S.sunDir.set(Math.cos(ang) * .62, Math.sin(ang) * .72, -.78).normalize(); U.sun.value.copy(S.sunDir);
+    S.sunDir.set(Math.cos(ang) * .62, Math.sin(ang) * .72, -.78).normalize(); if (S.turn || dome.rotation.y) { S.sunDir.applyAxisAngle(Y, -S.turn); dome.rotation.y = -S.turn; } U.sun.value.copy(S.sunDir);
     const ma = (((hour + 24 - 19.4) % 24) / 11) * Math.PI;
-    U.moon.value.set(Math.cos(ma) * .7, Math.sin(ma) * .5, -.85).normalize();
+    U.moon.value.set(Math.cos(ma) * .7, Math.sin(ma) * .5, -.85).normalize(); if (S.turn) U.moon.value.applyAxisAngle(Y, -S.turn);
     S.night = U.night.value = clamp(-S.sunDir.y * 5 + .1);
     const useMoon = S.sunDir.y < -.03; S.lightDir.copy(useMoon ? U.moon.value : S.sunDir); S.lightDir.y = Math.max(.13, S.lightDir.y); S.lightDir.normalize();
     light.intensity = pick(5, a, b, t) * (useMoon ? clamp((-S.sunDir.y - .03) * 12) : clamp((S.sunDir.y + .03) * 12));
