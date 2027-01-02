@@ -83,3 +83,13 @@ Water (owner's call): soft laps with quiet between at Stillwater, rushing water 
 - Shadows get fainter and softer with depth. The gauge on the right shows the bait, the floor and fish within 5.5 m.
 - Sounds: the same birds, fewer, with owls and drips. No new steady sound, no loon, no laps.
 - Later ideas: golf course pond (lost balls to hook), the big lake with a boat (this depth system is ready for it), ice fishing.
+
+## Rare color page (2027-01-01, owner said yes)
+- Fish book has two pages: Your biggest, and Rare colors: 21 kinds (no legends) x golden, pearl, midnight = 63. Rules in `park.mjs` (`found`, `rareCount`, `statues`, `tally`), tested in `test/rare.test.mjs`. It reads `book[kind].colors`, so older finds are already there.
+- Fish born in the lake count. All three colors of a kind give a golden statue, listed under Build, placed like a keepsake (id `gold_<kind>`, +4%). Owning one is worked out from the book, not saved.
+
+## Named fish, failed starts, play page pictures (2027-01-01, from an outside review; owner picked these three)
+- **Names and stories.** Each lake fish keeps `kg0` (first weight), `since`, `kids`, optional `name` (18 letters), and `late` if it was there before stories existed (then the page says "First weighed"). `Pk.enroll` keeps these clean, called on load, growth and every save. Sheet `one`, opened from My fish or after tapping a fish. A named fish is never the one swapped out of a full lake unless all have names.
+- **Failed start.** Plain script in `index.html` (`#oops`): no 3D, a file that did not load, or over 25 s. `main.mjs` calls `__ready()` once the first picture is drawn; later errors never cover the game.
+- **Play page.** `shots/*.webp` (1600x900), listed in `src/lib/gameShots.ts`. Retake them when the look changes.
+- Turned down: frenzies, tournaments, celebrity anglers, more colors per fish, wind on casts. Weather (light rain, fog) is a good later job.

@@ -25,7 +25,7 @@ export const cost = (l, id) => UPGRADES.find(u => u.id === id).costs[l.up[id]] ?
 // what would it earn with something changed?
 export function lift(l, change) { const c = { ...l, up:{ ...l.up }, built:{ ...l.built }, decor:[...(l.decor || [])], fish:[...l.fish] }; change(c); return rate(c) - rate(l); }
 // the fish the lake would miss least (once f is in), so the only one of its kind is not the first to go
-export function weakest(l, f = null) { let best = null, top = -1; for (const w of l.fish) { const fish = l.fish.filter(x => x !== w); if (f) fish.push(f); const r = rate({ ...l, fish }); if (r > top + 1e-9 || (best && Math.abs(r - top) <= 1e-9 && w.value < best.value)) { best = w; top = r; } } return best; }
+export function weakest(l, f = null) { let best = null, top = -1; const spare = l.fish.filter(x => !x.name); /* a fish with a name is the last to go */ for (const w of spare.length ? spare : l.fish) { const fish = l.fish.filter(x => x !== w); if (f) fish.push(f); const r = rate({ ...l, fish }); if (r > top + 1e-9 || (best && Math.abs(r - top) <= 1e-9 && w.value < best.value)) { best = w; top = r; } } return best; }
 export function gain(l, f) { const fish = [...l.fish]; if (fish.length >= room(l)) fish.splice(fish.indexOf(weakest(l, f)), 1); return rate({ ...l, fish:[...fish, f] }) - rate(l); }
 export function away(l, now) { if (!l.last || now <= l.last) return 0; const min = Math.min(AWAY_HOURS * 60, (now - l.last) / 60000); return min < 3 ? 0 : Math.floor(rate(l) * min * AWAY_RATE); }
 
@@ -47,7 +47,15 @@ export const KEEPS = [
   { id:'gnome', name:'Fishing gnome', pays:4 }, { id:'owl', name:'Carved owl', pays:4 }, { id:'sundial', name:'Sundial', pays:4 }, { id:'hare', name:'Hedge hare', pays:4 },
   { id:'vane', name:'Weather vane', pays:4 }, { id:'lantern', name:'Stone lantern', pays:4 }, { id:'lights', name:'Floating lights', pays:4, water:true }, { id:'decoys', name:'Painted ducks', pays:4, water:true },
 ];
-export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id);
+// golden statues: one for each kind whose three rare colors you have all found
+export const RARE = ['golden', 'pearl', 'midnight'], PAIRS = SPECIES.filter(s => !s.legend);
+export const found = (book, sp) => RARE.filter(c => Object.hasOwn(book, sp) && book[sp].colors?.includes(c));
+export const rareCount = book => PAIRS.reduce((a, s) => a + found(book, s.id).length, 0);
+export const statues = book => PAIRS.filter(s => found(book, s.id).length === 3).map(s => 'gold_' + s.id);
+// fish born in your lake count too. Returns what was new, as [kind, color]
+export function tally(book, fish) { const out = []; for (const f of fish) if (RARE.includes(f.color) && Object.hasOwn(book, f.sp) && !found(book, f.sp).includes(f.color)) { (book[f.sp].colors ||= []).push(f.color); out.push([f.sp, f.color]); } return out; }
+const statue = id => { const s = typeof id === 'string' && id.startsWith('gold_') && PAIRS.find(s => s.id === id.slice(5)); return s ? { id, name:`Golden ${s.name}`, pays:4, sp:s.id } : undefined; };
+export const bitOf = id => DECOR.find(x => x.id === id) || KEEPS.find(x => x.id === id) || statue(id);
 // ---- the trophy wall: your biggest of a kind, hung for guests to admire. The fish itself is not used up.
 export const slots = l => l.built?.lodge ? 6 : 3;
 const sizeOf = w => { const [lo, , hi] = byId[w.sp].len; return Math.max(0, Math.min(1, (w.len - lo) / (hi - lo))); };
@@ -61,8 +69,11 @@ export const DECOR_MAX = 40;
 export const charm = list => { const n = {}; let a = 0; for (const d of list || []) { const q = bitOf(d.id); if (q) { a += q.pays / 100 * Math.pow(.5, n[d.id] || 0); n[d.id] = (n[d.id] || 0) + 1; } } return a; };
 // ---- growing and having young
 const GROW = 150; // minutes to cover about two thirds of what is left to grow
+// every fish in the lake remembers how it started. Fish from before this was kept only know when the notes began (late)
+export function enroll(l, late = false, now = Date.now()) { for (const f of l.fish) { if (!Number.isFinite(f.kg0)) { f.kg0 = f.kg; f.since = now; if (late) f.late = true; else delete f.late; } if (!Number.isFinite(f.since)) f.since = now; if (!(f.kids > 0) || !Number.isFinite(f.kids)) f.kids = 0; f.kids = Math.floor(f.kids); const n = cleanName(f.name); if (n) f.name = n; else delete f.name; } }
+export const cleanName = n => typeof n === 'string' ? n.replace(/\s+/g, ' ').trim().slice(0, 18).trim() : '';
 export function grow(l, min) {
-  const news = [];
+  enroll(l); const news = [];
   for (const f of l.fish) { const sp = byId[f.sp]; if (!sp || f.size === undefined) continue;
     if (f.cap === undefined) f.cap = f.size + (1 - f.size) * (.3 + .4 * ((f.seed || 0) % 997) / 997);
     const was = medal(f), len0 = f.len; f.size = +(f.size + (f.cap - f.size) * (1 - Math.exp(-min / GROW))).toFixed(5); f.len = +(sp.len[0] + (sp.len[2] - sp.len[0]) * f.size).toFixed(2); f.kg = +(f.kg * Math.pow(f.len / len0, 3)).toFixed(4); f.value = worth(sp, f.size, f.color);
@@ -75,7 +86,7 @@ export function breed(l, min, rnd = Math.random) {
   const sp = byId[p[Math.floor(rnd() * p.length)]], all = l.fish.filter(f => f.sp === sp.id), a = all.splice(Math.floor(rnd() * all.length), 1)[0], b = all[Math.floor(rnd() * all.length)];
   const f = makeFish(sp, rnd), size = .02 + .07 * rnd(), from = [a, b].find(q => q.color !== 'normal' && rnd() < .22); // a rare parent may pass its color on
   f.color = from ? from.color : rnd() < 1 / 40 ? ['golden', 'pearl', 'midnight'][Math.floor(rnd() * 3)] : 'normal'; f.size = size; const len = sp.len[0] + (sp.len[2] - sp.len[0]) * size;
-  f.kg = +(f.kg * Math.pow(len / f.len, 3)).toFixed(4); f.len = +len.toFixed(2); f.cap = Math.min(1, .25 + .45 * Math.max(a.size, b.size) + .35 * rnd()); f.value = worth(sp, size, f.color); f.born = true; l.fish.push(f); return f;
+  f.kg = +(f.kg * Math.pow(len / f.len, 3)).toFixed(4); f.len = +len.toFixed(2); f.cap = Math.min(1, .25 + .45 * Math.max(a.size, b.size) + .35 * rnd()); f.value = worth(sp, size, f.color); f.born = true; l.fish.push(f); enroll(l); a.kids++; b.kids++; return f;
 }
 // ---- guests who ask for something
 const WHO = ['Marta', 'Mr. Pell', 'Odessa', 'Big Tam', 'Juniper', 'Captain Rusk', 'Ines', 'Old Hobb', 'Priya', 'The twins', 'Dr. Lund', 'Wendell'];

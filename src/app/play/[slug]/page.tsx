@@ -7,6 +7,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { games } from "@/lib/games";
 import { gameSeo, gameSeoById } from "@/lib/gameSeo";
+import { gameShots } from "@/lib/gameShots";
+import Shots from "./Shots";
 
 export function generateStaticParams() {
   // gameSeo (not games.ts) is the source of truth: only launched, public games
@@ -46,6 +48,7 @@ export default async function PlayPage({ params }: { params: Promise<{ slug: str
   const game = games.find((g) => g.id === slug);
   if (!seo || !game) notFound();
 
+  const shots = gameShots[slug] ?? [];
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "VideoGame",
@@ -53,6 +56,7 @@ export default async function PlayPage({ params }: { params: Promise<{ slug: str
     description: seo.metaDescription,
     url: `https://www.imaginex.games/play/${slug}`,
     image: `https://www.imaginex.games${game.cover}`,
+    ...(shots.length ? { screenshot: shots.map((s) => `https://www.imaginex.games${s.src}`) } : {}),
     genre: game.genre,
     gamePlatform: "Web browser",
     applicationCategory: "Game",
@@ -90,6 +94,8 @@ export default async function PlayPage({ params }: { params: Promise<{ slug: str
             </Link>
           </div>
         </div>
+
+        {shots.length > 0 && <Shots shots={shots} title={game.title} color={game.color} />}
 
         <section className="mt-10">
           <h2 className="text-2xl font-bold text-white">About {game.title}</h2>
